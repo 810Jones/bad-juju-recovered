@@ -1,8 +1,8 @@
 .godot/
-*.import
 *.fbx
 *.FBX
 _mixamo-src/
 addons/admob/ios/
 addons/admob/android/
 addons/admob/downloads/
+build-out/

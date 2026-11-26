@@ -106,12 +106,19 @@ static func tree(name: String, species: String, tint: = Color.WHITE) -> Mesh:
 		out = out.duplicate()
 		var bark: = material(TREES + species + "_bark_", {"tint": tint})
 		var leaf: = material(TREES + species + "_leaf_", {"leaf": true, "tint": tint})
+		# GDRE-recovered glbs lost surface + material names, so the old "no name" test missed and the
+		# needle cards got the opaque bark material (solid dark quads in the swamp). Fall back to surface 1 = leaves.
+		var named: = false
+		for i in out.get_surface_count():
+			var m0: = out.surface_get_material(i)
+			var n0: = ((out as ArrayMesh).surface_get_name(i) if out is ArrayMesh else "") + (String(m0.resource_name) if m0 else "")
+			if n0.to_lower().contains("leaf") or n0.to_lower().contains("bark"):
+				named = true
 		for i in out.get_surface_count():
 			var mat: = out.surface_get_material(i)
 			var sname: = (out as ArrayMesh).surface_get_name(i) if out is ArrayMesh else ""
 			var is_leaf: = sname.to_lower().contains("leaf") or (mat != null and String(mat.resource_name).to_lower().contains("leaf"))
-
-			if sname == "" and (mat == null or mat.resource_name == ""):
+			if not named:
 				is_leaf = i == 1
 			out.surface_set_material(i, leaf if is_leaf else bark)
 	elif not missing.has(name):

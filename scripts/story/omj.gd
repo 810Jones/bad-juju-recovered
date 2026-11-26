@@ -15,7 +15,7 @@ const REGION: = "forest"
 const LOOK: = {"body": 0, "tone": 5, "hair": 0, "hair_color": 5, "eyes": 0, "shirt_color": 4, "pants_color": 2}
 const HAIR_WHITE: = Color(0.9, 0.89, 0.86)
 const EYES_OLD: = Color(0.36, 0.25, 0.16)
-const SPEED: = 1.3
+const SPEED: = 0.55
 const TALK_RANGE: = 3.0
 
 

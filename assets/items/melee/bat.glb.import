@@ -1,0 +1,77 @@
+[remap]
+
+importer="scene"
+importer_version=1
+type="PackedScene"
+uid="uid://ge0yjl5tjdc4"
+path="res://.godot/imported/bat.glb-bbfaad028bf23f5ce8ab93f16494745a.scn"
+
+[deps]
+
+source_file="res://assets/items/melee/bat.glb"
+dest_files=["res://.godot/imported/bat.glb-bbfaad028bf23f5ce8ab93f16494745a.scn"]
+
+[params]
+
+nodes/root_type="Node3D"
+nodes/root_name="Root Scene"
+nodes/root_script=null
+mesh_library/use_node_names_as_mesh_names=false
+array_mesh/deduplicate_surfaces=true
+nodes/apply_root_scale=true
+nodes/root_scale=1.0
+nodes/import_as_skeleton_bones=false
+nodes/use_name_suffixes=true
+nodes/use_node_type_suffixes=true
+meshes/ensure_tangents=true
+meshes/generate_lods=false
+meshes/create_shadow_meshes=true
+meshes/light_baking=1
+meshes/lightmap_texel_size=0.2
+meshes/force_disable_compression=true
+skins/use_named_skins=true
+animation/import=true
+animation/fps=30
+animation/trimming=false
+animation/remove_immutable_tracks=true
+animation/import_rest_as_RESET=false
+import_script/path=""
+materials/extract=0
+materials/extract_format=0
+materials/extract_path=""
+_subresources={
+"meshes": {
+"Root Scene_Bat": {
+"generate/lightmap_uv": 0,
+"generate/lods": 0,
+"generate/shadow_meshes": 2,
+"lods/normal_merge_angle": 20.0,
+"save_to_file/enabled": false,
+"save_to_file/fallback_path": "",
+"save_to_file/path": ""
+}
+},
+"nodes": {
+"PATH:RootNode/BatArmature/Skeleton3D/Face": {
+"node/node_type": "BoneAttachment3D"
+},
+"PATH:RootNode/BatArmature/Skeleton3D/Feet_L": {
+"node/node_type": "BoneAttachment3D"
+},
+"PATH:RootNode/BatArmature/Skeleton3D/Feet_R": {
+"node/node_type": "BoneAttachment3D"
+},
+"PATH:RootNode/BatArmature/Skeleton3D/Nose": {
+"node/node_type": "BoneAttachment3D"
+},
+"PATH:RootNode/BatArmature/Skeleton3D/Wing4_L": {
+"node/node_type": "BoneAttachment3D"
+},
+"PATH:RootNode/BatArmature/Skeleton3D/Wing4_R": {
+"node/node_type": "BoneAttachment3D"
+}
+}
+}
+gltf/naming_version=2
+gltf/embedded_image_handling=1
+gltf/texture_map_mode=0

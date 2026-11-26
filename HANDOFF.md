@@ -49,7 +49,7 @@ The demo site is internal and has no QA gate. Live stays on v1.0.1 and must not 
 
 Always read `games.json` first so the demo never rolls back.
 
-Current demo commit: **eec5b9bae9f39a8fde1656b1610e035b88d3726b** (updated below if a newer one is deployed).
+Current demo commit: see `games.json` on the demo site (last set by this branch tip).
 
 ## Open items
 - **Swamp still needs a forest pass.** Brandon: "placement is bad it needs to appear like a forest not just leaves". There should be visible trunks at the near, mid and far bands, nothing dark in the lens mid-pan, and no bright grass band.
@@ -59,7 +59,7 @@ Current demo commit: **eec5b9bae9f39a8fde1656b1610e035b88d3726b** (updated below
   - OMJ Old Man Idle and Walk;
   - Talking and Yelling;
   - pickup, and the held "give" pose.
-- **OMJ walk foot slide.** Old Man Walk measures slow (0.34 m/s), so expect his feet to slide.
+- **OMJ walk:** Old Man Walk measures 0.34 m/s; OMJ now walks at 0.55 m/s and keeps the measured clip pace (was 1.3 m/s, 4-7x slide). Check in-game.
 - Crouch idle is still the old rifle clip.
 - 3TD fence, wagon, windmill and forest props are placed but not reviewed in a render. The windmill spin axis is auto-detected.
 

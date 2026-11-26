@@ -113,7 +113,9 @@ func use_old_man_gait() -> void :
 		return
 	for pair in [["idle", "omj_idle"], ["walk", "omj_walk"]]:
 		if lib.has_animation(pair[1]) and anim_ctl.is_real(pair[1]):
-			var a: = lib.get_animation(pair[1])
+			var a: Animation = lib.get_animation(pair[1]).duplicate()
+			# keep the clip's own measured pace (0.34 m/s); "foot" speeds get overridden by the walk role's 1.4 spec
+			a.set_meta("speed_source", "measured")
 			lib.remove_animation(pair[0])
 			lib.add_animation(pair[0], a)
 	anim_ctl._measure_gaits()
@@ -281,7 +283,7 @@ func _drive_hold(busy: bool) -> void :
 		role = _talk_role
 	elif motion_carrying:
 		role = "carry"
-	elif not busy and _held_kind == "melee" and _held_id == "bat" and anim_ctl.speed < 0.5 and anim_ctl.is_real("bat_idle"):
+	elif not busy and _held_kind == "melee" and _held_id.contains("bat") and anim_ctl.speed < 0.5 and anim_ctl.is_real("bat_idle"):
 		role = "bat_idle"
 	elif not busy and _held_kind == "gun" and pose.mode == "bone" and pose.aiming:
 		var r: = AnimRoles.gun_role("aim", _held_id)
@@ -306,8 +308,10 @@ func swing(heavy: bool, max_len: = 10.0) -> float:
 	_event("swing_heavy" if heavy else "swing")
 	var role: = AnimRoles.melee_role(_held_id) if _held_kind == "melee" else "melee_rifle"
 	if anim_ctl:
-		if _held_kind == "melee" and _held_id == "bat" and anim_ctl.is_real("bat_swing"):
-			anim_ctl.upper("bat_swing", 1.6 if heavy else 2.0)
+		if _held_kind == "melee" and _held_id.contains("bat") and anim_ctl.is_real("bat_swing"):
+			var ba: = body.anim.get_animation("bat_swing") if body and body.anim and body.anim.has_animation("bat_swing") else null
+			var contact: = float(ba.get_meta("contact_t", 0.5)) if ba else 0.5
+			anim_ctl.upper("bat_swing", contact / float(CombatPose.HIT_AT["heavy" if heavy else "light"]))
 		elif role == "melee_2h" and anim_ctl.is_real(role):
 
 

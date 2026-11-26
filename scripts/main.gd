@@ -395,7 +395,8 @@ func _ready() -> void :
 	env_world = EnvWorld.new()
 	add_child(env_world)
 	env_world.setup(self)
-	print("td3: ", preload("res://scripts/env/td3_dressing.gd").build(world, preload("res://scripts/map/zones_v1.gd").low_quality()))
+	await get_tree().physics_frame
+	preload("res://scripts/env/td3_dressing.gd").build(world, preload("res://scripts/map/zones_v1.gd").low_quality())
 	defenses = FieldDefenses.new()
 	defenses.game = self
 	add_child(defenses)
@@ -2806,6 +2807,10 @@ func _restore_coop_idle_fps() -> void :
 
 
 func _process(delta: float) -> void :
+	if _menu_cut_live and mode != "menu":
+		_menu_cut_live = false
+		_menu_swamp_clear(false)
+		_menu_path_cut(false)
 	if ui:
 		ui.tick_chat(delta)
 	_coop_frame_delta = delta
@@ -3397,9 +3402,13 @@ func _menu_swamp_clear(hide_them: bool) -> void :
 			if hide_them and mmi.visible:
 				mmi.visible = false
 				mmi.set_meta("menu_swamp_hidden", true)
+				_menu_cut_live = true
 			elif not hide_them and mmi.has_meta("menu_swamp_hidden"):
 				mmi.visible = true
 				mmi.remove_meta("menu_swamp_hidden")
+
+
+var _menu_cut_live: = false
 
 
 # Collapse world trees / bushes whose footprint reaches within 5 m of the pan lens path (mid-pan trunk block, leaves in the lens).
@@ -3443,6 +3452,7 @@ func _menu_path_cut(cut: bool) -> void :
 			mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * 0.0001), xf.origin))
 		if not saved.is_empty():
 			mmi.set_meta("menu_path_cut", saved)
+			_menu_cut_live = true
 
 
 func _menu_push_frac() -> float:

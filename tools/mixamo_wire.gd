@@ -46,6 +46,10 @@ func _run() -> void:
 			lib.remove_animation(m[1])
 		lib.add_animation(m[1], out)
 		print("WIRE: %s <- %s len=%.2f speed=%s (%s)" % [m[1], m[0], out.length, out.get_meta("authored_speed"), out.get_meta("speed_source")])
+		if m[1] == "bat_swing":
+			out = _swing_window(out)
+			lib.remove_animation("bat_swing")
+			lib.add_animation("bat_swing", out)
 		if m[1] == "pickup":
 			out = _bend_window(out)
 			lib.remove_animation("pickup")
@@ -60,6 +64,45 @@ func _run() -> void:
 	dst_scene.free()
 	var err: = ResourceSaver.save(lib, "res://assets/anim/player.res", ResourceSaver.FLAG_COMPRESS)
 	print("WIRE: saved err=", err, " anims=", lib.get_animation_list().size())
+
+# Baseball Hit: contact = fastest torso turn. Keep 0.5 s wind-up + 0.45 s follow-through, store contact_t.
+func _swing_window(src: Animation) -> Animation:
+	var tracks: = []
+	for ti in src.get_track_count():
+		var nm: = String(src.track_get_path(ti))
+		if src.track_get_type(ti) == Animation.TYPE_ROTATION_3D and (nm.ends_with(":Spine") or nm.ends_with(":Chest") or nm.ends_with(":RightUpperArm")):
+			tracks.append(ti)
+	var best: = 0.0
+	var tc: = src.length * 0.5
+	var dt: = 1.0 / 30.0
+	var t: = dt
+	while t < src.length:
+		var w: = 0.0
+		for ti in tracks:
+			var a: Quaternion = src.rotation_track_interpolate(ti, t - dt)
+			var b: Quaternion = src.rotation_track_interpolate(ti, t)
+			w += a.angle_to(b)
+		if w > best:
+			best = w
+			tc = t
+		t += dt
+	var a0: = maxf(tc - 0.5, 0.0)
+	var b0: = minf(tc + 0.45, src.length)
+	var out: = Animation.new()
+	out.length = b0 - a0
+	for ti in src.get_track_count():
+		var nt: = out.add_track(src.track_get_type(ti))
+		out.track_set_path(nt, src.track_get_path(ti))
+		for k in src.track_get_key_count(ti):
+			var kt: = src.track_get_key_time(ti, k)
+			if kt >= a0 - 0.001 and kt <= b0 + 0.001:
+				out.track_insert_key(nt, maxf(kt - a0, 0.0), src.track_get_key_value(ti, k))
+	for mm in src.get_meta_list():
+		out.set_meta(mm, src.get_meta(mm))
+	out.set_meta("contact_t", tc - a0)
+	print("WIRE: bat_swing contact at %.2fs of %.2fs, window %.2f-%.2f" % [tc, src.length, a0, b0])
+	return out
+
 
 # Picking Up ships with long idle lead-in/out; keep only the dip of the hips (bend down, grab, stand up).
 func _bend_window(src: Animation) -> Animation:

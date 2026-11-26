@@ -6,8 +6,7 @@ restore: put back the .import files saved by apply (imports are untracked in the
 import os, re, sys, tarfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SAVE = os.path.join(ROOT, 'build-out', 'web_lite_saved_imports.tar')
-DEALL = '--all' in sys.argv  # Nov 26 rebuild: cap every VRAM texture (pck budget)
-TAIL = {'nor', 'normal', 'rough', 'roughness', 'arm', 'orm', 'ao', 'occlusion', 'metal', 'metallic',
+DETAIL = {'nor', 'normal', 'rough', 'roughness', 'arm', 'orm', 'ao', 'occlusion', 'metal', 'metallic',
           'metalness', 'spec', 'specular', 'disp', 'displacement', 'height', 'bump'}
 ALL = '--all' in sys.argv  # Nov 26 rebuild: cap every VRAM texture (pck budget)
 TAIL = {'gl', 'dx', '1k', '2k', '4k', '8k'}
