@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://djvrbg577onbf" path="res://scripts/props/loot_pickup_truck.gd" id="1"]
+
+[node name="LootPickupTruck" type="Marker3D" unique_id=1478904946]
+script = ExtResource("1")

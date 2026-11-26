@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://c1b80pdjtmff2" path="res://scripts/map/temple.gd" id="1"]
+
+[node name="Temple" type="Node3D" unique_id=830224722]
+script = ExtResource("1")

@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://dqyerddvgr53o" path="res://scripts/props/loot_crashed_heli.gd" id="1"]
+
+[node name="LootCrashedHeli" type="Marker3D" unique_id=511395485]
+script = ExtResource("1")

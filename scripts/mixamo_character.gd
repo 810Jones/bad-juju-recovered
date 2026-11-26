@@ -1,0 +1,144 @@
+class_name MixamoCharacter
+extends Node3D
+
+
+
+
+const MODELS: = {
+
+	"zombie_walker_gaunt": preload("res://assets/chars/custom/zombie_walker_gaunt.fbx"), 
+	"zombie_brute_heavy": preload("res://assets/chars/custom/zombie_brute_heavy.fbx"), 
+	"zombie_runner_lean": preload("res://assets/chars/custom/zombie_runner_lean.fbx"), 
+	"zombie_spitter_bloat": preload("res://assets/chars/custom/zombie_spitter_bloat.fbx"), 
+	"zombie_boss_titan": preload("res://assets/chars/custom/zombie_boss_titan.fbx"), 
+
+	"survivor_m": preload("res://assets/chars/survivor/survivor_m.fbx"), 
+	"survivor_f": preload("res://assets/chars/survivor/survivor_f.fbx"), 
+}
+
+
+
+const LAZY_MODELS: = {
+	"zombie_romero": "res://assets/chars/menu_zombies/zombie_romero.scn", 
+	"zombie_girl": "res://assets/chars/menu_zombies/zombie_girl.scn", 
+}
+
+var model: Node3D
+var skeleton: Skeleton3D
+var anim: AnimationPlayer
+var current_anim: = ""
+var model_key: = ""
+var sources: = {}
+var animating: = true
+var height: = 1.8
+var _hit_materials: Array[StandardMaterial3D] = []
+var _hit_colors: Array[Color] = []
+
+
+func setup(p_model_key: String, target_height: = 1.8) -> void :
+	model_key = p_model_key
+	model = (MODELS[model_key] if MODELS.has(model_key) else load(LAZY_MODELS[model_key])).instantiate()
+	add_child(model)
+	skeleton = model.find_child("Skeleton3D", true, false)
+
+	if skeleton.get_parent() != model:
+		var rest: = skeleton.transform
+		var wrap: = skeleton.get_parent() as Node3D
+		while wrap != model:
+			rest = wrap.transform * rest
+			wrap = wrap.get_parent() as Node3D
+		skeleton.reparent(model, false)
+		skeleton.transform = rest
+	var aabb: = AABB()
+	var first: = true
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+
+
+		var xf: Transform3D = mi.transform
+		var p: = mi.get_parent() as Node3D
+		while p != null and p != model:
+			xf = p.transform * xf
+			p = p.get_parent() as Node3D
+		var a: AABB = xf * mi.get_aabb()
+		aabb = a if first else aabb.merge(a)
+		first = false
+	height = target_height
+	model.scale = Vector3.ONE * (target_height / maxf(aabb.size.y, 0.01))
+	var rip: AnimationPlayer = model.find_child("AnimationPlayer", true, false)
+	if rip:
+		rip.queue_free()
+	anim = AnimationPlayer.new()
+	model.add_child(anim)
+	anim.root_node = NodePath("..")
+	animating = AnimRoles.animation_enabled()
+	if not animating:
+		anim.active = false
+		anim.add_animation_library("", AnimationLibrary.new())
+		return
+	var built: = AnimLibrary.build(model_key, skeleton)
+	sources = built.sources
+	anim.add_animation_library("", built.lib)
+
+
+func play(anim_name: String, speed: = 1.0) -> void :
+	if not animating or not anim.has_animation(anim_name):
+		return
+	if current_anim != anim_name:
+		anim.play(anim_name, 0.15)
+		current_anim = anim_name
+	anim.speed_scale = speed
+
+
+func play_once(anim_name: String, speed: = 1.0) -> void :
+	if not animating or not anim.has_animation(anim_name):
+		return
+	anim.play(anim_name, 0.1)
+	anim.speed_scale = speed
+	current_anim = anim_name
+
+
+
+
+func hold_frame(anim_name: String, at: = 0.0) -> void :
+	if not animating or not anim.has_animation(anim_name):
+		return
+	anim.play(anim_name, 0.0)
+	anim.seek(at, true)
+	anim.speed_scale = 0.0
+	current_anim = anim_name
+
+
+func is_done() -> bool:
+	return not anim.is_playing()
+
+
+func set_material(m: Material) -> void :
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		mi.material_override = m
+
+
+func set_tint(c: Color) -> void :
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var src: Material = mi.get_active_material(i)
+			if src is StandardMaterial3D:
+				var d: StandardMaterial3D = src.duplicate()
+				d.albedo_color = c
+				mi.set_surface_override_material(i, d)
+
+
+func set_emission(c: Color) -> void :
+
+
+	if _hit_materials.is_empty():
+		for mi in model.find_children("*", "MeshInstance3D", true, false):
+			for i in mi.mesh.get_surface_count():
+				var source: Material = mi.get_active_material(i)
+				if source is StandardMaterial3D:
+					var local: StandardMaterial3D = source.duplicate()
+					local.emission_enabled = false
+					mi.set_surface_override_material(i, local)
+					_hit_materials.append(local)
+					_hit_colors.append(local.albedo_color)
+	for i in _hit_materials.size():
+		_hit_materials[i].albedo_color = _hit_colors[i] if c == Color.BLACK else _hit_colors[i].lerp(Color("ed624c"), 0.65)

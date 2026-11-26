@@ -1,0 +1,75 @@
+GDRE Tools v2.7.4
+Debian GNU/Linux 13 (trixie) 13, headless
+Opening file: /var/tmp/forge-scratch/db14705.pck
+Loaded 1296 imported files
+Detected Engine Version: 4.7.2
+Detected Bytecode Revision: 4.5.0-stable (ebc36a7)
+Successfully loaded PCK!
+Version: 4.7.2
+Verified 2634 files, no errors detected!
+Extracted 2634 files, no errors detected!
+Recreating plugin configs...
+Loading resource strings, this may take a while!!
+Resource strings loaded!
+WARNING: No userdata to run Numeric suffixes (keys only) with!
+   at: run_stage (modules/gdsdecomp/exporters/translation_exporter.cpp:1154)
+Saved project config.
+
+
+********************************EXPORT REPORT********************************
+
+Totals:                                 
+Decompiled scripts:                     317
+Scripts not decompiled:                 0
+Imported resources for export session:  1296
+Successfully converted:                 1296
+Lossy:                                  319
+Rewrote metadata:                       943
+Non-importable conversions:             19
+Not converted:                          0
+Failed conversions:                     0
+-------------
+
+------
+
+The following files were converted and saved to a non-original path, but did not have their import data rewritten.
+These files will not be re-imported when loading the project.
+res://.godot/imported/zombie_boss_titan.fbx-b61241d75a0068ff547ab201774c0285.scn to res://.assets/assets/chars/custom/zombie_boss_titan.glb
+res://.godot/imported/zombie_brute_heavy.fbx-0c5b72199fd4db16931497347edb2efa.scn to res://.assets/assets/chars/custom/zombie_brute_heavy.glb
+res://.godot/imported/zombie_runner_lean.fbx-bcb037fb7cdcb5075de32737c6d8d87c.scn to res://.assets/assets/chars/custom/zombie_runner_lean.glb
+res://.godot/imported/zombie_spitter_bloat.fbx-4a2a3b979ae4bc07c15fb84b216e80af.scn to res://.assets/assets/chars/custom/zombie_spitter_bloat.glb
+res://.godot/imported/zombie_walker_gaunt.fbx-d8dd5790da722c1b03b95ee13b14921f.scn to res://.assets/assets/chars/custom/zombie_walker_gaunt.glb
+res://.godot/imported/survivor_f.fbx-a827a326fdc2a132f4766582e814924a.scn to res://.assets/assets/chars/survivor/survivor_f.glb
+res://.godot/imported/survivor_m.fbx-c43403cdaf2940a7f4ac7f41c7dfdb60.scn to res://.assets/assets/chars/survivor/survivor_m.glb
+res://.godot/imported/light.fbx-9391db0e19e6650b2b4edd4bdc7a5aa4.scn to res://.assets/assets/items/attachments/light.glb
+res://.godot/imported/scope.fbx-7478b7b64b61976b2f1915a3997b3d5a.scn to res://.assets/assets/items/attachments/scope.glb
+res://.godot/imported/hunting_rifle.fbx-eafe3f60b9ea884283dc2f6fbf048d40.scn to res://.assets/assets/items/guns/hunting_rifle.glb
+res://.godot/imported/pistol.fbx-c9c28ec8dfa32df9823da0f958e4a6c3.scn to res://.assets/assets/items/guns/pistol.glb
+res://.godot/imported/revolver.fbx-c6f85be7abc373a5ac66e2d247b43eca.scn to res://.assets/assets/items/guns/revolver.glb
+res://.godot/imported/rifle.fbx-1eac2d3e545b84fe7dde7c0002e77d0e.scn to res://.assets/assets/items/guns/rifle.glb
+res://.godot/imported/shotgun.fbx-12145920dd589b1f6db2bec9784a40d3.scn to res://.assets/assets/items/guns/shotgun.glb
+res://.godot/imported/smg.fbx-853ad6497bebad2ec1d80ef254a20c85.scn to res://.assets/assets/items/guns/smg.glb
+res://.godot/imported/kitchen_knife.fbx-1b69d4eaab45f3a0e938772008980579.scn to res://.assets/assets/items/melee/kitchen_knife.glb
+res://.godot/imported/machete.fbx-6ee5dc4df1087adc03842dd22a9e4469.scn to res://.assets/assets/items/melee/machete.glb
+res://.godot/imported/sledgehammer.fbx-e81902434181ea15deb711b43b4c3fa5.scn to res://.assets/assets/items/melee/sledgehammer.glb
+res://addons/admob/internal/translations/admob_sample.en.translation to res://.assets/addons/admob/internal/translations/admob_sample.csv
+
+
+
+---------------------------------IMPORTANT NOTES----------------------------------
+
+
+Translation Export Incomplete:
+Could not recover 136/136 keys for res://addons/admob/internal/translations/admob_sample.csv
+Too inaccurate, saved admob_sample.csv to res://.assets/addons/admob/internal/translations/admob_sample.csv
+
+
+
+
+------------------------------------------------------------------------------------
+
+Use Godot editor version 4.7.2 to edit the project.
+
+*******************************************************************************
+
+Recovery finished in 00m06s

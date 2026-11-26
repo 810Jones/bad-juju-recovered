@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://cgtykkym2si77" path="res://scripts/env/mall_interior.gd" id="1"]
+
+[node name="Mall" type="Node3D" unique_id=1502272133]
+script = ExtResource("1")

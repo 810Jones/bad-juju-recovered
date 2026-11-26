@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://dax5y6xqchjv3" path="res://scripts/env/police_interior.gd" id="1"]
+
+[node name="Police" type="Node3D" unique_id=2039098495]
+script = ExtResource("1")

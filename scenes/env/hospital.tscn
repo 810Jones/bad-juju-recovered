@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://8qppssm3k7gu" path="res://scripts/env/hospital_interior.gd" id="1"]
+
+[node name="Hospital" type="Node3D" unique_id=14022960]
+script = ExtResource("1")

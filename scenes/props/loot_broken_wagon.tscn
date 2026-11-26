@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://bl6qbee3exge5" path="res://scripts/props/loot_broken_wagon.gd" id="1"]
+
+[node name="LootBrokenWagon" type="Marker3D" unique_id=80549528]
+script = ExtResource("1")

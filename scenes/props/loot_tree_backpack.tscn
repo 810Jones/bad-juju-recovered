@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://c7w57n1trbc53" path="res://scripts/props/loot_tree_backpack.gd" id="1"]
+
+[node name="LootTreeBackpack" type="Marker3D" unique_id=699462923]
+script = ExtResource("1")

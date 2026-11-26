@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://c6oycjfxn4qjt" path="res://scripts/env/bowling_interior.gd" id="1"]
+
+[node name="Bowling" type="Node3D" unique_id=7132627]
+script = ExtResource("1")
