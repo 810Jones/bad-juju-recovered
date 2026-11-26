@@ -93,9 +93,35 @@ func play(anim_name: String, speed: = 1.0) -> void :
 var _talk_role: = ""
 
 
+var _pickup_t: = -10.0
+
+
+func pickup_anim() -> void :
+	var now: = Time.get_ticks_msec() / 1000.0
+	if anim_ctl == null or dead or now - _pickup_t < 1.2 or not anim_ctl.is_real("pickup"):
+		return
+	_pickup_t = now
+	anim_ctl.full("pickup", 1.6)
+
+
+
+func use_old_man_gait() -> void :
+	if body == null or body.anim == null or anim_ctl == null:
+		return
+	var lib: = body.anim.get_animation_library("")
+	if lib == null:
+		return
+	for pair in [["idle", "omj_idle"], ["walk", "omj_walk"]]:
+		if lib.has_animation(pair[1]) and anim_ctl.is_real(pair[1]):
+			var a: = lib.get_animation(pair[1])
+			lib.remove_animation(pair[0])
+			lib.add_animation(pair[0], a)
+	anim_ctl._measure_gaits()
+
+
 func set_talk(mode: String) -> void :
 	_talk_role = ""
-	if anim_ctl and mode in ["talk", "yell"] and anim_ctl.is_real(mode):
+	if anim_ctl and mode in ["talk", "yell", "give"] and anim_ctl.is_real(mode):
 		_talk_role = mode
 		pose.talk_mode = ""
 	else:
@@ -255,6 +281,8 @@ func _drive_hold(busy: bool) -> void :
 		role = _talk_role
 	elif motion_carrying:
 		role = "carry"
+	elif not busy and _held_kind == "melee" and _held_id == "bat" and anim_ctl.speed < 0.5 and anim_ctl.is_real("bat_idle"):
+		role = "bat_idle"
 	elif not busy and _held_kind == "gun" and pose.mode == "bone" and pose.aiming:
 		var r: = AnimRoles.gun_role("aim", _held_id)
 		if r != "" and anim_ctl.is_real(r):
@@ -278,7 +306,9 @@ func swing(heavy: bool, max_len: = 10.0) -> float:
 	_event("swing_heavy" if heavy else "swing")
 	var role: = AnimRoles.melee_role(_held_id) if _held_kind == "melee" else "melee_rifle"
 	if anim_ctl:
-		if role == "melee_2h" and anim_ctl.is_real(role):
+		if _held_kind == "melee" and _held_id == "bat" and anim_ctl.is_real("bat_swing"):
+			anim_ctl.upper("bat_swing", 1.6 if heavy else 2.0)
+		elif role == "melee_2h" and anim_ctl.is_real(role):
 
 
 			var r: = 0.85 if heavy or _held_id == "sledgehammer" else 1.0

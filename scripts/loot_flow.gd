@@ -216,6 +216,8 @@ func _take_loot(i: int) -> void :
 		return
 	var f: Dictionary = open_loot.contents.pop_at(i)
 	_apply_find(f)
+	if game.player and game.player.get("avatar"):
+		game.player.avatar.pickup_anim()
 	game.ui.toast(_find_name(f), LootTable.RARITY_COLORS[f.rarity])
 	if f.rarity in ["rare", "elite"] and game.get("audio") != null:
 		game.audio.play("rare_find", null, -6 if f.rarity == "rare" else -2)

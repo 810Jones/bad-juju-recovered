@@ -106,6 +106,13 @@ const PLAYER: = {
 
 	"talk": {"files": ["talking", "pl_talk"], "ph": "idle", "loop": true}, 
 	"yell": {"files": ["yelling", "pl_yell"], "ph": "idle", "loop": true}, 
+
+	"bat_idle": {"files": ["baseball idle"], "alias": {"role": "idle"}, "ph": "idle", "loop": true}, 
+	"bat_swing": {"files": ["baseball hit"], "alias": {"role": "melee_swing"}, "ph": "idle", "upper": true}, 
+	"omj_idle": {"files": ["old man idle"], "alias": {"role": "idle"}, "ph": "idle", "loop": true}, 
+	"omj_walk": {"files": ["old man walk"], "alias": {"role": "walk"}, "ph": "walk", "loop": true, "speed": 1.0}, 
+	"pickup": {"files": ["picking up"], "ph": "idle"}, 
+	"give": {"files": ["picking up (end held)"], "ph": "idle"}, 
 }
 
 const ZOMBIE: = {

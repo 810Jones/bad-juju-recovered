@@ -117,6 +117,8 @@ func _spawn_omj() -> void :
 		omj.setup()
 		omj.apply_look(Omj.LOOK)
 		Omj.age(omj)
+		if omj.avatar:
+			omj.avatar.use_old_man_gait()
 	_path = PackedVector3Array()
 	_rest = 0.0
 	omj.position = _snap(Omj.CAMP + Vector3(0, 0, 1.5))
