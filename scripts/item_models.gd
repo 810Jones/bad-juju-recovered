@@ -33,12 +33,12 @@ static func sync_weapon_light(root: Node, is_night: bool) -> void :
 
 
 const GUN_PATHS: = {
-	"pistol": "res://assets/items/guns/pistol.fbx", 
-	"revolver": "res://assets/items/guns/revolver.fbx", 
-	"shotgun": "res://assets/items/guns/shotgun.fbx", 
-	"smg": "res://assets/items/guns/smg.fbx", 
-	"rifle": "res://assets/items/guns/rifle.fbx", 
-	"hunting_rifle": "res://assets/items/guns/hunting_rifle.fbx", 
+	"pistol": "res://assets/items/guns/pistol.glb", 
+	"revolver": "res://assets/items/guns/revolver.glb", 
+	"shotgun": "res://assets/items/guns/shotgun.glb", 
+	"smg": "res://assets/items/guns/smg.glb", 
+	"rifle": "res://assets/items/guns/rifle.glb", 
+	"hunting_rifle": "res://assets/items/guns/hunting_rifle.glb", 
 }
 const MELEE_PATHS: = {
 
@@ -46,12 +46,12 @@ const MELEE_PATHS: = {
 	"spiked_bat": "res://assets/items/melee/spiked_bat.glb", 
 	"axe": "res://assets/items/melee/axe.glb", 
 	"shovel": "res://assets/items/melee/shovel.glb", 
-	"kitchen_knife": "res://assets/items/melee/kitchen_knife.fbx", 
-	"machete": "res://assets/items/melee/machete.fbx", 
-	"sledgehammer": "res://assets/items/melee/sledgehammer.fbx", 
+	"kitchen_knife": "res://assets/items/melee/kitchen_knife.glb", 
+	"machete": "res://assets/items/melee/machete.glb", 
+	"sledgehammer": "res://assets/items/melee/sledgehammer.glb", 
 }
-const SCOPE_PATH: = "res://assets/items/attachments/scope.fbx"
-const LIGHT_PATH: = "res://assets/items/attachments/light.fbx"
+const SCOPE_PATH: = "res://assets/items/attachments/scope.glb"
+const LIGHT_PATH: = "res://assets/items/attachments/light.glb"
 const WORKBENCH_PATH: = "res://assets/items/props/workbench.glb"
 const COVER_PATH: = "res://assets/items/props/cover.glb"
 

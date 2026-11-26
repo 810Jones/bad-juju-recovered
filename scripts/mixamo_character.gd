@@ -6,14 +6,14 @@ extends Node3D
 
 const MODELS: = {
 
-	"zombie_walker_gaunt": preload("res://assets/chars/custom/zombie_walker_gaunt.fbx"), 
-	"zombie_brute_heavy": preload("res://assets/chars/custom/zombie_brute_heavy.fbx"), 
-	"zombie_runner_lean": preload("res://assets/chars/custom/zombie_runner_lean.fbx"), 
-	"zombie_spitter_bloat": preload("res://assets/chars/custom/zombie_spitter_bloat.fbx"), 
-	"zombie_boss_titan": preload("res://assets/chars/custom/zombie_boss_titan.fbx"), 
+	"zombie_walker_gaunt": preload("res://assets/chars/custom/zombie_walker_gaunt.glb"), 
+	"zombie_brute_heavy": preload("res://assets/chars/custom/zombie_brute_heavy.glb"), 
+	"zombie_runner_lean": preload("res://assets/chars/custom/zombie_runner_lean.glb"), 
+	"zombie_spitter_bloat": preload("res://assets/chars/custom/zombie_spitter_bloat.glb"), 
+	"zombie_boss_titan": preload("res://assets/chars/custom/zombie_boss_titan.glb"), 
 
-	"survivor_m": preload("res://assets/chars/survivor/survivor_m.fbx"), 
-	"survivor_f": preload("res://assets/chars/survivor/survivor_f.fbx"), 
+	"survivor_m": preload("res://assets/chars/survivor/survivor_m.glb"), 
+	"survivor_f": preload("res://assets/chars/survivor/survivor_f.glb"), 
 }
 
 
