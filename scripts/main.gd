@@ -395,6 +395,7 @@ func _ready() -> void :
 	env_world = EnvWorld.new()
 	add_child(env_world)
 	env_world.setup(self)
+	print("td3: ", preload("res://scripts/env/td3_dressing.gd").build(world, preload("res://scripts/map/zones_v1.gd").low_quality()))
 	defenses = FieldDefenses.new()
 	defenses.game = self
 	add_child(defenses)
