@@ -3392,7 +3392,8 @@ func _menu_swamp_clear(hide_them: bool) -> void :
 		if bb.size.x > 90.0 or bb.size.z > 90.0:
 			continue
 		var c: = bb.get_center()
-		if Vector2(c.x - sc.x, c.z - sc.z).length() < 50.0 or MF.in_swamp_cone(Vector2(c.x, c.z), ce2, vd2, 84.0):
+		var far_card: = String(mmi.name).begins_with("TreeImpostors") and MF.in_swamp_cone(Vector2(c.x, c.z), ce2, vd2, 320.0)
+		if Vector2(c.x - sc.x, c.z - sc.z).length() < 50.0 or MF.in_swamp_cone(Vector2(c.x, c.z), ce2, vd2, 84.0) or far_card:
 			if hide_them and mmi.visible:
 				mmi.visible = false
 				mmi.set_meta("menu_swamp_hidden", true)

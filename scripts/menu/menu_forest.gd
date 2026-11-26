@@ -19,8 +19,10 @@ const FLANK: = {"low": 8, "high": 14}
 
 # Swamp trunks per depth band from the pan end (8-15 / 15-35 / 35-70 m), Brandon Nov 26: "needs to appear like a forest".
 const BANDS: = [[8.0, 15.0], [15.0, 35.0], [35.0, 70.0]]
-const MANGROVES: = {"low": [3, 7, 9], "high": [5, 12, 17]}
-const BARE_ISLAND: = {"low": [2, 3, 4], "high": [3, 5, 8]}
+const MANGROVES: = {"low": [5, 12, 16], "high": [8, 20, 30]}
+const BARE_ISLAND: = {"low": [3, 6, 8], "high": [5, 10, 14]}
+# Straight cypress-like trunks: the fir model with its needle cards stripped (existing asset, bark surfaces only).
+const BARE_FIR: = {"low": [4, 10, 14], "high": [7, 18, 26]}
 const ROCKS: = {"low": 30, "high": 64}
 const DEADFALL: = {"low": 4, "high": 8}
 const BACK_YEWS: = {"low": 12, "high": 22}
@@ -179,8 +181,8 @@ static func _fir_meshes() -> Array:
 		if m == null:
 			continue
 		var imp: = EnvPBR.impostor(v[0], float(v[2]), float(v[3]), Color(0.82, 0.9, 0.82))
-		var dark: = EnvPBR.tree(v[0], "fir", Color(0.5, 0.58, 0.5))
-		var dimp: = EnvPBR.impostor(v[0], float(v[2]), float(v[3]), Color(0.5, 0.58, 0.5))
+		var dark: = EnvPBR.tree(v[0], "fir", Color(0.34, 0.4, 0.34))
+		var dimp: = EnvPBR.impostor(v[0], float(v[2]), float(v[3]), Color(0.22, 0.27, 0.23))
 		out.append({"name": v[0], "m": m, "imp": imp, "dark": dark, "dimp": dimp, "h": float(v[1])})
 	return out
 
@@ -213,27 +215,21 @@ static func _plant_firs(root: Node3D, firs: Array, yews: Array, e: Vector3, low:
 
 			var ixf: = Transform3D(rot * Basis().scaled(Vector3.ONE * float(f[1])), Vector3(p.x, 0, p.z))
 
-			if d < NEAR or (pass_i == 1 and d < 45.0):
-				near[vi].append(xf)
-				far[vi].append(ixf)
-			else:
-				far[vi].append(ixf)
+			near[vi].append(xf)
+			far[vi].append(ixf)
 		for vi in lib.size():
 			var L: Dictionary = lib[vi]
 			var tag: = "MenuFir" if pass_i == 0 else "MenuYew"
 			var mm_mesh: Mesh = L.m if pass_i == 0 else L.dark
 			var imp_mesh: Mesh = L.imp if pass_i == 0 else L.dimp
+			# Swamp pass 2: per-cell LOD. One forest-wide MultiMesh measured its range from the forest centre, so mid-pan
+			# the far cards ("MenuFir/MenuYew *_far") switched on right beside the lens = the dark blocky shapes.
+			var lod_at: = NEAR + EnvPBR.CELL * 0.71
 			if not (near[vi] as Array).is_empty():
-				var mmi: = TF.multi(root, mm_mesh, near[vi], "%s_%s_near" % [tag, L.name], NEAR + 8.0)
-				if pass_i == 0 and not low:
-					mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+				calls += EnvPBR.cells(root, mm_mesh, near[vi], "%s_%s_near" % [tag, L.name], 0.0, lod_at, pass_i == 0 and not low)
 				near_n += (near[vi] as Array).size()
-				calls += 1
 			if imp_mesh and not (far[vi] as Array).is_empty():
-				var fm: = TF.multi(root, imp_mesh, far[vi], "%s_%s_far" % [tag, L.name], 400.0)
-				fm.visibility_range_begin = NEAR if pass_i == 0 else 40.0
-				fm.visibility_range_begin_margin = 3.0
-				calls += 1
+				calls += EnvPBR.cells(root, imp_mesh, far[vi], "%s_%s_far" % [tag, L.name], lod_at, 400.0)
 	return {"tree_mesh_instances": near_n, "tree_multimeshes": calls}
 
 
@@ -244,6 +240,20 @@ static func _bare_island() -> Mesh:
 		return null
 	var out: = ArrayMesh.new()
 	var leaf_name: = ""
+	for i in full.get_surface_count():
+		var mat: = full.surface_get_material(i) as BaseMaterial3D
+		if mat and mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
+			continue
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, full.surface_get_arrays(i))
+		out.surface_set_material(out.get_surface_count() - 1, mat)
+	return out if out.get_surface_count() > 0 else null
+
+
+static func _bare_fir(name: String) -> Mesh:
+	var full: = EnvPBR.tree(name, "fir", Color(0.42, 0.38, 0.34))
+	if full == null:
+		return null
+	var out: = ArrayMesh.new()
 	for i in full.get_surface_count():
 		var mat: = full.surface_get_material(i) as BaseMaterial3D
 		if mat and mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
@@ -418,7 +428,7 @@ static func _build_swamp(root: Node3D, ce: Vector3, vd: Vector3, e: Vector3, pd:
 			while got < int(bcounts[b]) and tries < 300:
 				tries += 1
 				k += 1
-				var cs: = rng.randf_range(1.9, 2.6) + 0.35 * b
+				var cs: = rng.randf_range(2.6, 3.6) + 0.35 * b
 				var q: Vector2 = band_pt.call(b, k)
 				if not take.call(q, 2.1 * cs, 4.0 + b):
 					continue
@@ -427,6 +437,34 @@ static func _build_swamp(root: Node3D, ce: Vector3, vd: Vector3, e: Vector3, pd:
 				crowns.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).rotated(Vector3.FORWARD, lean).scaled(Vector3.ONE * cs), Vector3(q.x, - bare.get_aabb().position.y * cs - 0.1, q.y)))
 			n_bi += got
 		TF.multi(swamp, bare, crowns, "MangroveCrownsBare", 160.0)
+
+	var n_bf: = 0
+	var bf_counts: Array = BARE_FIR[key]
+	for fv in ["fir_a", "fir_b"]:
+		var bfm: = _bare_fir(fv)
+		if bfm == null:
+			continue
+		var bab: = bfm.get_aabb()
+		var bx: Array = []
+		for b in 3:
+			var want: = int(ceil(float(bf_counts[b]) * 0.5))
+			var got: = 0
+			var tries: = 0
+			var k: = 200 + b * 40 + (0 if fv == "fir_a" else 20)
+			while got < want and tries < 300:
+				tries += 1
+				k += 1
+				var h: = rng.randf_range(11.0, 17.0) + 2.5 * b
+				var s: = h / maxf(bab.size.y, 0.01)
+				var q: Vector2 = band_pt.call(b, k)
+				if not take.call(q, maxf(bab.size.x, bab.size.z) * s * 0.3, 2.6 + b * 0.6):
+					continue
+				got += 1
+				bx.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).rotated(Vector3.FORWARD, rng.randf_range(-0.06, 0.06)).scaled(Vector3.ONE * s), Vector3(q.x, - bab.position.y * s - 0.2, q.y)))
+		if not bx.is_empty():
+			TF.multi(swamp, bfm, bx, "SwampBareFir_" + fv, 170.0)
+			n_bf += bx.size()
+	st["bare_fir_trunks"] = n_bf
 
 	var log: = EnvPBR.model("dead_tree_trunk_02")
 	var n_log: = 0
