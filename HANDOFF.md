@@ -1,0 +1,77 @@
+# Bad Juju — handoff (Nov 26, 2026)
+
+**What it is:** Bad Juju is a co-op zombie survival game made in Godot 4.7.2 (GDScript). It ships as a web build (threads, COOP/COEP) and an Android build. The game opens on a forest main menu. Clicking Campaign pans the camera into a night swamp, then the story starts: Old Man Jones (OMJ), the watch, and the camp. Day and night waves, loot, building and co-op follow.
+
+**Where this repo came from:** a box reset on Nov 26 wiped the original working copy. GDRE Tools 2.7.4 rebuilt the project from the demo export (commit `e5fbf44`), and the work since then is on top of it. Because of that:
+- the scripts are decompiled, so all comments are gone;
+- 18 character and weapon FBX sources were lost, so GDRE `.glb` copies stand in for them;
+- some textures are converted copies.
+
+## Folder layout
+- `project.godot`: the main scene and autoloads.
+- `scenes/`, `scripts/`: game code. Main entry point is `scripts/main.gd`.
+  - Menu forest and swamp: `scripts/menu/menu_forest.gd` and `scripts/map/thick_forest.gd`.
+  - Animations: `scripts/anim/` (roles, library, retarget).
+  - Story: `scripts/story/`.
+  - 3TD props: `scripts/env/td3_dressing.gd`.
+- `assets/`: models, textures, audio, and the animation libraries `assets/anim/*.res`.
+  - Third-party credits: `CREDITS/ASSETS.md`.
+  - License notes: `LICENSES/` and `assets/env/3td/LICENSE_NOTE.md`.
+- `tools/`:
+  - `web_lite_textures.py`: web-only texture cap.
+  - `mixamo_wire.gd`: retargets Mixamo FBX clips into `assets/anim/player.res`.
+- `web/bad_juju_shell.html`: custom HTML shell for the web export.
+- `export_presets.cfg`: the **Web** preset (threads, S3TC desktop, cross-origin isolation headers, custom shell). The exclude filter keeps tools, tests and the admob mobile binaries out of the build.
+- Not in git: `.godot/` (the import cache, rebuilt on first open), `*.import`, `*.fbx`, and `_mixamo-src/` (raw Mixamo downloads; re-download from mixamo.com and drop them there to re-run `tools/mixamo_wire.gd`).
+
+## Open it
+1. Install Godot **4.7.2-stable** and its export templates.
+2. `git clone <this repo>`, then run `git lfs pull` (harmless if there is nothing in LFS).
+3. Open the folder in Godot. The first import takes a few minutes.
+4. Headless import: `godot --headless --path . --import`.
+
+## Web export (keep the pck under 150 MB)
+```
+python3 tools/web_lite_textures.py apply --all
+godot --headless --path . --export-release "Web" build-out/web/index.html
+python3 tools/web_lite_textures.py restore
+```
+`--all` caps every 3D texture at 512 px for the web build only. Without it the pck is about 158 MB; with it, about 104 MB.
+
+## Demo deploy (summary, no hosts or secrets)
+The demo site is internal and has no QA gate. Live stays on v1.0.1 and must not be touched without Brandon's yes. A demo deploy works like this:
+1. Build the web export at a commit.
+2. Copy it to the deploy machine.
+3. Build a bundle: web files from this commit, plus the server binary and APK reused from e212333.
+4. Write SHA256SUMS and a PASS.json with kind `demo-no-qa`.
+5. Run the site's `demo-deploy.sh --demo-no-qa`.
+6. Check that `games.json` shows the new commit and that the served `index.pck` sha256 matches.
+
+Always read `games.json` first so the demo never rolls back.
+
+Current demo commit: **eec5b9bae9f39a8fde1656b1610e035b88d3726b** (updated below if a newer one is deployed).
+
+## Open items
+- **Swamp still needs a forest pass.** Brandon: "placement is bad it needs to appear like a forest not just leaves". There should be visible trunks at the near, mid and far bands, nothing dark in the lens mid-pan, and no bright grass band.
+- **Mixamo clips aren't checked in-game:**
+  - player idle, walk, run, sprint and crouch walk;
+  - bat idle and swing;
+  - OMJ Old Man Idle and Walk;
+  - Talking and Yelling;
+  - pickup, and the held "give" pose.
+- **OMJ walk foot slide.** Old Man Walk measures slow (0.34 m/s), so expect his feet to slide.
+- Crouch idle is still the old rifle clip.
+- 3TD fence, wagon, windmill and forest props are placed but not reviewed in a render. The windmill spin axis is auto-detected.
+
+## Picking this up from a new Grok Bot account
+1. Connect GitHub to the new account.
+2. Clone this private repo and run `git lfs pull`.
+3. Install Godot 4.7.2 and its templates, then run the headless import.
+4. Read this file and `CREDITS/ASSETS.md`.
+5. Work on a branch off `atlas/rebuild-1`.
+
+Rules from Brandon:
+- No new or procedural models; placement and taste only, with free downloaded assets.
+- Don't waste usage.
+- Keep the web pck under 150 MB.
+- Never touch live without his yes.
