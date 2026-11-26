@@ -3322,6 +3322,7 @@ func _push_into_forest() -> void :
 	menu_cam_kick = 0.0
 	menu_push_dist = MENU_PUSH_MAX
 	menu_push_t = 0.0
+	_menu_path_cut(true)
 
 	get_tree().create_timer(MENU_SUNSET_HOLD).timeout.connect(_menu_fall_night)
 	await get_tree().create_timer(MENU_PUSH_SECONDS).timeout
@@ -3334,6 +3335,7 @@ func _push_into_forest() -> void :
 
 func _menu_reset_deep() -> void :
 	_menu_swamp_clear(false)
+	_menu_path_cut(false)
 	if menu_ravens and is_instance_valid(menu_ravens):
 		menu_ravens.queue_free()
 	menu_ravens = null
@@ -3373,7 +3375,14 @@ func _menu_fall_night() -> void :
 func _menu_swamp_clear(hide_them: bool) -> void :
 	if world == null or not menu_view_ready:
 		return
-	var sc: Vector3 = preload("res://scripts/menu/menu_forest.gd").swamp_centre(menu_eye, menu_fwd, menu_right)
+	var MF: = preload("res://scripts/menu/menu_forest.gd")
+	var sc: Vector3 = MF.swamp_centre(menu_eye, menu_fwd, menu_right)
+	var ce: Vector3 = Vector3(menu_eye.x, 0, menu_eye.z) + MF.pan_dir(menu_fwd, menu_right) * MENU_PUSH_MAX
+	var ce2: = Vector2(ce.x, ce.z)
+	var vd: Vector3 = MF.view_dir(menu_fwd, menu_right)
+	var vd2: = Vector2(vd.x, vd.z)
+	for rim in world.find_children("SwampMoonRim", "OmniLight3D", true, false):
+		(rim as Light3D).visible = hide_them
 	for n in world.find_children("Tree*", "MultiMeshInstance3D", true, false):
 		var mmi: = n as MultiMeshInstance3D
 		if mmi.multimesh == null or mmi.get_parent() is Node3D and String(mmi.get_parent().name).begins_with("Menu"):
@@ -3382,13 +3391,56 @@ func _menu_swamp_clear(hide_them: bool) -> void :
 		if bb.size.x > 90.0 or bb.size.z > 90.0:
 			continue
 		var c: = bb.get_center()
-		if Vector2(c.x - sc.x, c.z - sc.z).length() < 50.0:
+		if Vector2(c.x - sc.x, c.z - sc.z).length() < 50.0 or MF.in_swamp_cone(Vector2(c.x, c.z), ce2, vd2, 84.0):
 			if hide_them and mmi.visible:
 				mmi.visible = false
 				mmi.set_meta("menu_swamp_hidden", true)
 			elif not hide_them and mmi.has_meta("menu_swamp_hidden"):
 				mmi.visible = true
 				mmi.remove_meta("menu_swamp_hidden")
+
+
+# Collapse world trees / bushes whose footprint reaches within 5 m of the pan lens path (mid-pan trunk block, leaves in the lens).
+func _menu_path_cut(cut: bool) -> void :
+	if world == null or not menu_view_ready:
+		return
+	var MF: = preload("res://scripts/menu/menu_forest.gd")
+	var e2: = Vector2(menu_eye.x, menu_eye.z)
+	var pd: Vector3 = MF.pan_dir(menu_fwd, menu_right)
+	var pd2: = Vector2(pd.x, pd.z)
+	var ce2: = e2 + pd2 * MENU_PUSH_MAX
+	var vd: Vector3 = MF.view_dir(menu_fwd, menu_right)
+	var vd2: = Vector2(vd.x, vd.z)
+	for n in world.find_children("*", "MultiMeshInstance3D", true, false):
+		var mmi: = n as MultiMeshInstance3D
+		var mm: = mmi.multimesh
+		if mm == null:
+			continue
+		if not cut:
+			if mmi.has_meta("menu_path_cut"):
+				var saved: Dictionary = mmi.get_meta("menu_path_cut")
+				for i in saved:
+					mm.set_instance_transform(int(i), saved[i])
+				mmi.remove_meta("menu_path_cut")
+			continue
+		var nm: = String(mmi.name)
+		var is_tree: = nm.begins_with("Tree")
+		var par: = mmi.get_parent()
+		var bushy: = nm.begins_with("Thick") or (par != null and String(par.name) == "MenuShrubs")
+		if not (is_tree or bushy) or mm.transform_format != MultiMesh.TRANSFORM_3D:
+			continue
+		var rad: = 3.2 if is_tree else 0.9
+		var saved: = {}
+		var gx: = mmi.global_transform
+		for i in mm.instance_count:
+			var xf: = mm.get_instance_transform(i)
+			var o: = gx * xf.origin
+			if MF.clear_of_path(Vector2(o.x, o.z), rad, e2, ce2, vd2, pd2):
+				continue
+			saved[i] = xf
+			mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * 0.0001), xf.origin))
+		if not saved.is_empty():
+			mmi.set_meta("menu_path_cut", saved)
 
 
 func _menu_push_frac() -> float:
