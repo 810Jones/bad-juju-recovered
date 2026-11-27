@@ -247,6 +247,13 @@ var _toast_tween: Tween
 var menu_panel: Control
 var play_btn: Button
 var town_bar: ProgressBar
+var opt_sliders: Dictionary = {}
+var opt_checks: Dictionary = {}
+var tips_on: = true
+var subtitles_on: = true
+var fps_label: Label
+var subtitle_label: Label
+const TIP_FONT: = 22
 var resume_btn: Button
 var leaderboard_btn: Button
 var leaderboard_box: VBoxContainer
@@ -772,6 +779,12 @@ func render_settings(s: Dictionary, google_sub: String) -> void :
 		damage_btns[on].button_pressed = s.damage_numbers == on
 	for key in option_buttons:
 		option_buttons[key].set_pressed_no_signal(bool(s.get(key, false)))
+	if opt_sliders:
+		for key in opt_sliders:
+			opt_sliders[key].set_value_no_signal(float(s.get(key, opt_sliders[key].value)))
+	if opt_checks:
+		for key in opt_checks:
+			opt_checks[key].set_pressed_no_signal(bool(s.get(key, opt_checks[key].button_pressed)))
 	_sub(google_btn).text = google_sub
 	if menu_hint:
 		menu_hint.text = _menu_hint_text(_menu_layout_size)
@@ -783,7 +796,8 @@ func update_hud(d: Dictionary) -> void :
 	health_edge.visible = current == "play" and d.hp / maxf(1.0, d.get("max_hp", 100.0)) < 0.3
 	hud_title.text = d.title
 	goal_detail.text = "%s · %s" % [d.get("stage", ""), d.get("clock", "")]
-	hint_label.text = d.get("hint", "")
+	hint_label.text = d.get("hint", "") if tips_on else ""
+	hint_label.visible = tips_on
 	hint_label.modulate = Color("ff967d") if d.hp < 30 else Color.WHITE
 	radio_button.visible = d.get("radio_found", false) and d.get("jobs_open", true)
 	(fire_btn.get_meta("title") as Label).text = "Swing" if d.weapon == "melee" else "Fire"
@@ -853,7 +867,33 @@ func show_game_over(text: String) -> void :
 	game_over_text.text = text
 
 
+func set_fps(fps: float) -> void:
+	if fps_label == null and root:
+		fps_label = _label("", 14, C_ACCENT)
+		fps_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		fps_label.offset_left = 16
+		fps_label.offset_top = 8
+		fps_label.z_index = 40
+		root.add_child(fps_label)
+	if fps_label == null:
+		return
+	fps_label.visible = fps >= 0.0
+	if fps >= 0.0:
+		fps_label.text = "%d FPS" % int(fps)
+
+
 func toast(msg: String, color: = Color.WHITE) -> void :
+	if subtitle_label == null and root:
+		subtitle_label = _label("", 18, C_TEXT)
+		subtitle_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+		subtitle_label.offset_top = -72
+		subtitle_label.offset_bottom = -72
+		subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		subtitle_label.z_index = 40
+		root.add_child(subtitle_label)
+	if subtitle_label:
+		subtitle_label.visible = subtitles_on
+		subtitle_label.text = msg if subtitles_on else ""
 	toast_label.text = msg
 	toast_label.self_modulate = color
 	if _toast_tween:
@@ -1569,6 +1609,7 @@ func hide_menu_for_push() -> void :
 func _next_tip() -> void :
 	_tip_index = (_tip_index + 1) % LOADING_TIPS.size()
 	loading_tip.text = LOADING_TIPS[_tip_index]
+	loading_tip.add_theme_font_size_override("font_size", TIP_FONT)
 
 
 func _build_loading() -> void :
@@ -1622,7 +1663,7 @@ func _build_loading() -> void :
 	loading_bar.add_theme_stylebox_override("background", bg)
 	loading_bar.add_theme_stylebox_override("fill", fill)
 	box.add_child(loading_bar)
-	loading_tip = _label(LOADING_TIPS[_tip_index], 16, C_TEXT)
+	loading_tip = _label(LOADING_TIPS[_tip_index], TIP_FONT, C_TEXT)
 	loading_tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	loading_tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	loading_tip.custom_minimum_size.x = 320
@@ -1661,6 +1702,11 @@ func _build_loading() -> void :
 
 
 
+func _process(_delta: float) -> void:
+	if loading_panel and loading_panel.visible:
+		_step_loader_zombie()
+
+
 func _step_loader_zombie() -> void :
 	if _loader_atlas == null or not loading_panel.visible:
 		return
@@ -1696,6 +1742,7 @@ func set_loading_place(site: String, leaving: = false) -> void :
 	loading_place_inside.visible = not leaving
 	if not leaving and str(spec[2]) != "":
 		loading_tip.text = str(spec[2])
+		loading_tip.add_theme_font_size_override("font_size", TIP_FONT)
 	loading_place_box.visible = true
 
 
@@ -2302,17 +2349,10 @@ func _build_settings() -> void :
 
 
 
-# Dim Campaign, Resume, and co-op start until the town load and shader warm-up finish.
-func set_town_load(frac: float, ready: bool) -> void:
+# The loading screen covers the menu until the town is ready, so these buttons stay usable.
+func set_town_load(_frac: float, _ready: bool) -> void:
 	if town_bar:
-		town_bar.visible = not ready
-		town_bar.value = clampf(frac, 0.0, 1.0)
-	var dim: = Color(1, 1, 1, 0.45 if not ready else 1.0)
-	for b in [play_btn, resume_btn, over_btn, host_btn, host_lan_btn, join_btn, quick_join_btn, private_play_btn]:
-		if b == null:
-			continue
-		b.disabled = not ready
-		b.modulate = dim
+		town_bar.visible = false
 
 
 func _on_play_pressed() -> void :
@@ -2360,6 +2400,12 @@ func open_settings(from: String) -> void :
 
 func apply_options(settings: Dictionary) -> void :
 	reduced_flash = bool(settings.get("reduced_flash", false))
+	tips_on = bool(settings.get("tips", true))
+	subtitles_on = bool(settings.get("subtitles", true))
+	if subtitle_label:
+		subtitle_label.visible = subtitles_on
+	var touch_scale: = float(settings.get("touch_scale", 1.0))
+	var touch_opacity: = float(settings.get("touch_opacity", 1.0))
 	var touch: = Platform.wants_touch(settings)
 	touch_controls = touch
 	if current == "play":
@@ -2371,6 +2417,11 @@ func apply_options(settings: Dictionary) -> void :
 	if settings.has("touch_layout") and typeof(settings.touch_layout) == TYPE_DICTIONARY:
 		touch_layout = settings.touch_layout
 	layout_play()
+	for key in ["chat_btn", "craft_btn", "ping_btn", "stakes_btn", "jump_btn", "crouch_btn", "emote_btn", "sprint_btn", "fire_btn", "interact_btn"]:
+		var pad = get(key)
+		if pad is Control:
+			(pad as Control).modulate.a = touch_opacity
+			(pad as Control).scale = Vector2(touch_scale, touch_scale)
 	if menu_hint:
 		menu_hint.text = _menu_hint_text(_menu_layout_size)
 	var left: = bool(settings.get("left_handed", false))
@@ -3250,6 +3301,51 @@ func show_room_error(text: String) -> void :
 		show_menu_screen("private_join")
 
 
+func _content_safe(sz: Vector2) -> Rect2:
+	var win: = Vector2(DisplayServer.window_get_size())
+	var area: = DisplayServer.get_display_safe_area()
+	if win.x < 2.0 or area.size.x < 2.0:
+		return Rect2(Vector2.ZERO, sz)
+	if absf(area.size.x - sz.x) < 4.0 and absf(area.size.y - sz.y) < 4.0:
+		return area
+	var sx: = sz.x / win.x
+	var sy: = sz.y / win.y
+	return Rect2(area.position.x * sx, area.position.y * sy, area.size.x * sx, area.size.y * sy)
+
+
+func _fit_loading(sz: Vector2, safe: Rect2) -> void:
+	if loading_tip:
+		loading_tip.add_theme_font_size_override("font_size", TIP_FONT)
+		loading_tip.custom_minimum_size.x = minf(420.0, maxf(180.0, sz.x - safe.position.x - (sz.x - safe.end.x) - 48.0))
+	if loading_box:
+		loading_box.offset_left = -loading_tip.custom_minimum_size.x * 0.5 if loading_tip else -160.0
+
+
+func _fit_settings_panel(sz: Vector2, safe: Rect2) -> void:
+	if settings_panel == null:
+		return
+	var right: = maxf(12.0, sz.x - safe.end.x + 8.0)
+	var top: = maxf(8.0, safe.position.y + 8.0)
+	var bottom: = maxf(8.0, sz.y - safe.end.y + 8.0)
+	var w: = minf(360.0, maxf(220.0, sz.x - safe.position.x - right - 24.0))
+	settings_panel.offset_right = -right
+	settings_panel.offset_left = -right - w
+	settings_panel.offset_top = top
+	settings_panel.offset_bottom = -bottom
+
+
+func _fit_shop_mission(sz: Vector2, safe: Rect2) -> void:
+	var host: = get_parent()
+	if host == null:
+		return
+	var shop = host.get("shop_ui")
+	if shop and shop.has_method("fit_safe"):
+		shop.fit_safe(sz, safe)
+	var mission = host.get("mission_ui")
+	if mission and mission.has_method("fit_safe"):
+		mission.fit_safe(sz, safe)
+
+
 func _layout_menu() -> void :
 	var sz: = Vector2(1280, 720)
 	var vp: = get_viewport()
@@ -3265,9 +3361,12 @@ func layout_menu_for(sz: Vector2) -> void :
 	if menu_panel == null:
 		return
 	var portrait: = sz.y > sz.x
-	var small: = sz.x < 700 or sz.y < 520
-	var margin: = 48.0 if portrait else (24.0 if small else 160.0)
+	var small: = sz.x < 700 or sz.y < 520 or sz.x > sz.y * 1.85
+	var safe: = _content_safe(sz)
+	var margin: = maxf(safe.position.x + 16.0, 36.0 if portrait or small else 72.0)
 	menu_panel.offset_left = margin
+	_fit_loading(sz, safe)
+	_fit_settings_panel(sz, safe)
 	var want_w: = (sz.x - 2.0 * margin) if portrait else 400.0
 	menu_panel.custom_minimum_size.x = minf(want_w, maxf(260.0, sz.x - 48.0))
 	if menu_title:
@@ -3349,10 +3448,11 @@ func layout_play() -> void :
 	var vp: = get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1280, 720)
 	if vp.x <= 0.0:
 		vp = Vector2(1280, 720)
-	var safe: = DisplayServer.get_display_safe_area()
-	if safe.size.x <= 1.0 or safe.size.y <= 1.0:
-		safe = Rect2(Vector2.ZERO, vp)
+	var safe: = _content_safe(vp)
 	TouchHud.apply_safe_area(self, vp, safe)
+	_fit_loading(vp, safe)
+	_fit_settings_panel(vp, safe)
+	_fit_shop_mission(vp, safe)
 	place_top_right()
 	_layout_hud_chrome(vp, safe)
 

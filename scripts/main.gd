@@ -300,6 +300,7 @@ var debug_radio_spot: = -1
 var debug_at_mission: = false
 var debug_at_bag: = false
 var respawn_grace: = 0.0
+var _ai_frame: = 0
 
 
 func _ready() -> void :
@@ -316,6 +317,7 @@ func _ready() -> void :
 	if debug_bot_days > 0 and auto == "":
 		auto = "play"
 	profile.load_profile()
+	preload("res://scripts/settings_file.gd").load_into(profile.settings)
 	if debug_cash >= 0:
 		profile.coins = debug_cash
 	if debug_spent >= 0:
@@ -426,19 +428,15 @@ func _ready() -> void :
 	ui.throw_pressed.connect(_throw)
 	weather.build_embers(Vector3(0, -80, 0))
 	embers = weather.embers
-	if ui and ui.has_method("set_town_load"):
-		ui.set_town_load(0.0, false)
+	# Loading screen stays up until the town and the shader warm-up are finished.
+	ui.show_screen("loading")
+	await _prepare_town()
 	_hide_loading()
 	_on_resize()
 	_enter_menu()
 	camera.position = cam_pos
 	cam_look = cam_target
 	camera.look_at(cam_look)
-	# Menu is up. Town files, the build, and the full shader warm-up continue behind it.
-	if _boot_needs_campaign():
-		await _prepare_town()
-	else:
-		_prepare_town()
 	if record_path != "":
 		recorder = AudioEffectRecord.new()
 		AudioServer.add_bus_effect(0, recorder)
@@ -545,11 +543,9 @@ func _ensure_campaign() -> void :
 		return
 	_campaign_building = true
 	seed(1337)
-	await world.build_async( func(step, frac):
-		if mode == "menu" and ui and ui.has_method("set_town_load"):
-			ui.set_town_load(0.65 + frac * 0.2, false)
-		elif ui:
-			ui.set_loading(step, frac)
+	await world.build_async( func(_step, frac):
+		if ui:
+			ui.set_loading("", 0.35 + frac * 0.45)
 	)
 	ContainerPlacer.place(world)
 	env_world = EnvWorld.new()
@@ -603,7 +599,7 @@ func _ensure_campaign() -> void :
 	_campaign_building = false
 
 
-# Threaded town files, then the build, then a full shader warm-up. Buttons stay off until this ends.
+# Threaded town files, then the build, then a full shader warm-up. The loading screen hides after this.
 func _prepare_town() -> void:
 	if _town_ready:
 		return
@@ -613,8 +609,8 @@ func _prepare_town() -> void:
 		return
 	_town_running = true
 	await get_tree().process_frame
-	if ui and ui.has_method("set_town_load"):
-		ui.set_town_load(0.02, false)
+	if ui:
+		ui.set_loading("", 0.02)
 	var paths: PackedStringArray = _town_paths()
 	for path in paths:
 		ResourceLoader.load_threaded_request(path)
@@ -622,22 +618,27 @@ func _prepare_town() -> void:
 	var done: = 0
 	while done < paths.size():
 		done = 0
+		var i: = 0
 		for path in paths:
 			var st: = ResourceLoader.load_threaded_get_status(path)
 			if st != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 				done += 1
-		if ui and ui.has_method("set_town_load"):
-			ui.set_town_load(0.05 + 0.6 * float(done) / float(total), false)
+			i += 1
+			if i % 40 == 0:
+				await get_tree().process_frame
+		if ui:
+			ui.set_loading("", 0.02 + 0.3 * float(done) / float(total))
 		await get_tree().process_frame
 	if not _campaign_ready:
 		await _ensure_campaign()
-	if ui and ui.has_method("set_town_load"):
-		ui.set_town_load(0.88, false)
+	_menu_spawn()
+	if ui:
+		ui.set_loading("", 0.86)
 	await _warm_menu_pipelines()
 	_town_ready = true
 	_town_running = false
-	if ui and ui.has_method("set_town_load"):
-		ui.set_town_load(1.0, true)
+	if ui:
+		ui.set_loading("", 1.0)
 
 
 func _town_paths() -> PackedStringArray:
@@ -685,7 +686,7 @@ func _warm_menu_pipelines() -> void:
 	var menu_env: Environment = env.duplicate()
 	menu_env.fog_enabled = true
 	var warm_t: = Time.get_ticks_msec()
-	await world.warm_pipelines(warm_view, camera.fov, get_viewport(), menu_env)
+	await world.warm_pipelines(warm_view, camera.fov, get_viewport(), menu_env, World.WARM_FAR, false, 12)
 	print("load: shader warm-up %d ms, ready at %d ms" % [Time.get_ticks_msec() - warm_t, Time.get_ticks_msec()])
 
 
@@ -1696,8 +1697,15 @@ func _update_zombies(delta: float) -> void :
 
 	if mode == "play" and world != null and world.map_zones != null:
 		world.map_zones.tick_guards(self)
+	_ai_frame += 1
 	if night:
-		var type: = spawner.poll(delta, _outside_pos(), cycle.t) if zombies.filter( func(z): return not z.dead and not z.has_meta("warehouse")).size() < LoopTuning.LIVE_ZOMBIE_CAP else ""
+		var live: = 0
+		for z2 in zombies:
+			if not z2.dead and not z2.has_meta("warehouse"):
+				live += 1
+				if live >= LoopTuning.LIVE_ZOMBIE_CAP:
+					break
+		var type: = "" if live >= LoopTuning.LIVE_ZOMBIE_CAP else spawner.poll(delta, _outside_pos(), cycle.t)
 		if type != "":
 			_spawn_zombie(type)
 	var pp: = _prey_position()
@@ -1772,6 +1780,10 @@ func _update_zombies(delta: float) -> void :
 		if z.type == "runner" and z.position.distance_to(target) > 6:
 			var toward: = target - z.position
 			pursuit += Vector3( - toward.z, 0, toward.x).normalized() * (3 if z.get_instance_id() % 2 == 0 else -3)
+		var far_ai: = z.position.distance_squared_to(pp) > 324.0
+		if far_ai and (i + _ai_frame) % 3 != 0:
+			z.play("walk", z.t.speed / 1.1)
+			continue
 		var dist: = z.steer(pursuit, delta, nav_map)
 
 		if dist > (reach + 1.3 if on_machine else reach):
@@ -2395,12 +2407,20 @@ func _coop_at_shop_for(who: Player) -> bool:
 
 
 func _nearest_zombie() -> Zombie:
+	var assist: = bool(profile.settings.get("aim_assist", false)) if profile else false
 	var best: Zombie = null
-	var best_d: = Player.AIM_RANGE
-	var from: = _actor().position
+	var best_d: = Player.AIM_RANGE * (1.2 if assist else 1.0)
+	var who: = _actor()
+	var from: = who.position
+	var fwd: = Vector3(sin(who.rotation.y), 0, cos(who.rotation.y))
 	for z in zombies:
 		if z.dead:
 			continue
+		if assist:
+			var to: = z.position - from
+			to.y = 0
+			if to.length() > 1.5 and to.normalized().dot(fwd) < 0.2:
+				continue
 		var d: = z.position.distance_to(from)
 		if d < best_d:
 			best_d = d
@@ -2923,6 +2943,13 @@ func _restore_coop_idle_fps() -> void :
 
 
 func _process(delta: float) -> void :
+	if profile and not bool(profile.settings.get("camera_shake", true)):
+		menu_shake = 0.0
+		play_cam_kick = 0.0
+	if ui and bool(profile.settings.get("show_fps", false)) if profile else false:
+		ui.set_fps(Engine.get_frames_per_second())
+	elif ui:
+		ui.set_fps(-1)
 	if _menu_cut_live and mode != "menu":
 		_menu_cut_live = false
 		_menu_swamp_clear(false)
@@ -3598,6 +3625,7 @@ func _saved_day() -> int:
 func _on_setting(key: String, value: Variant) -> void :
 	profile.settings[key] = value
 	profile.save()
+	preload("res://scripts/settings_file.gd").save_from(profile.settings)
 	_apply_settings()
 	ui.render_settings(profile.settings, services.status_text())
 
@@ -3612,15 +3640,28 @@ func _apply_settings() -> void :
 		camera.fov = float(s.fov)
 	if not _cam_arg:
 		cam_offset = Platform.cam_offset_for(s)
+	_set_bus_volume("Master", float(s.get("master", 1.0)))
 	_set_bus_volume("SFX", s.sfx)
 	_set_bus_volume("Music", s.music)
+	var voice_bus: = AudioServer.get_bus_index("Voice")
+	if voice_bus >= 0:
+		AudioServer.set_bus_volume_db(voice_bus, linear_to_db(maxf(float(s.get("voice", 1.0)), 0.0001)))
 	var q: String = s.quality
-	sun.shadow_enabled = q != "low"
+	var shadows_on: = bool(s.get("shadows", true)) and q != "low"
+	sun.shadow_enabled = shadows_on
+	sun.directional_shadow_max_distance = {"low": 36.0, "medium": 70.0, "high": 110.0}[q]
 	var vp: = get_viewport()
 	vp.msaa_3d = {"low": Viewport.MSAA_DISABLED, "medium": Viewport.MSAA_2X, "high": Viewport.MSAA_4X}[q]
-	vp.scaling_3d_scale = 0.75 if q == "low" else 1.0
-	RenderingServer.directional_shadow_atlas_set_size(4096 if q == "high" else 2048, true)
+	var scale: = float(s.get("resolution_scale", 1.0)) * (0.75 if q == "low" else 1.0)
+	vp.scaling_3d_scale = clampf(scale, 0.5, 1.0)
+	RenderingServer.directional_shadow_atlas_set_size(4096 if q == "high" else (1024 if q == "low" else 2048), true)
 	env.ssao_enabled = q == "high"
+	if mode == "play" and camera:
+		camera.far = float(s.get("view_distance", 3000.0))
+	Engine.max_fps = int(s.get("fps_cap", 0))
+	var mobile: = OS.has_feature("web") or OS.has_feature("mobile")
+	Engine.physics_ticks_per_second = 30 if q == "low" else (45 if mobile else 60)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if bool(s.get("vsync", true)) else DisplayServer.VSYNC_DISABLED)
 
 
 func _place_cover() -> void :

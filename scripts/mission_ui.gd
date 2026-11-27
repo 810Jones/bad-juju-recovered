@@ -1,5 +1,6 @@
 class_name MissionUI
 extends Control
+# Radio job list. fit_safe shrinks the card on short landscape screens.
 
 
 
@@ -11,6 +12,14 @@ var ui: GameUI
 var panel: PanelContainer
 var list: VBoxContainer
 var tracker: Label
+
+
+func fit_safe(sz: Vector2, safe: Rect2) -> void:
+	if panel:
+		var w: = minf(720.0, maxf(280.0, sz.x - safe.position.x - (sz.x - safe.end.x) - 32.0))
+		panel.custom_minimum_size.x = w
+	if tracker:
+		tracker.offset_top = maxf(72.0, safe.position.y + 64.0)
 
 
 func setup(game_ui: GameUI) -> void :

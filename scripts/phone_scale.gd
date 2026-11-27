@@ -1,4 +1,5 @@
 extends Node
+# Picks the UI content size from the window so phones are not stuck on a 1280x720 layout.
 
 
 
@@ -43,8 +44,13 @@ static func target_content_size(window_px: Vector2, screen_scale: float, touch: 
 		return css_size
 	if css.x < MIN_CSS.x or css.y < MIN_CSS.y:
 		return BASE_SIZE
-	if css.x >= css.y and css.x < LANDSCAPE_MAX_CSS_WIDTH:
-		return css_size
+	if css.x >= css.y:
+		# Short landscape (phones, 19.5:9) keeps a 720-tall layout so menus are not clipped.
+		if css.y < 680.0:
+			var k: = 720.0 / css.y
+			return Vector2i(maxi(1280, roundi(css.x * k)), 720)
+		if css.x < LANDSCAPE_MAX_CSS_WIDTH or touch:
+			return css_size
 	if touch:
 		return css_size
 	return BASE_SIZE

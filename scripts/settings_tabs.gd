@@ -1,5 +1,6 @@
 class_name SettingsTabs
 extends RefCounted
+# Splits the settings list into tabs and adds the options that actually change the game.
 
 
 
@@ -44,8 +45,60 @@ static func _split_move(ui: Node, body: VBoxContainer) -> TabContainer:
 	else:
 		body.add_child(tabs)
 	_add_layout_editor(ui, buckets["Controls"])
+	tabs.custom_minimum_size.y = 480
+	_add_game_options(ui, buckets)
 	ui.settings_tabs = tabs
 	return tabs
+
+
+static func _add_game_options(ui: Node, buckets: Dictionary) -> void:
+	ui.opt_sliders = {}
+	ui.opt_checks = {}
+	_slider_row(ui, buckets["Graphics"], "resolution_scale", "Resolution scale", 0.5, 1.0, 0.05)
+	_slider_row(ui, buckets["Graphics"], "view_distance", "View distance", 400, 3000, 50)
+	_slider_row(ui, buckets["Graphics"], "fps_cap", "FPS cap (0 = off)", 0, 120, 5)
+	_check_row(ui, buckets["Graphics"], "shadows", "Shadows", true)
+	_check_row(ui, buckets["Graphics"], "vsync", "VSync", true)
+	_check_row(ui, buckets["Graphics"], "show_fps", "Show FPS", false)
+	_slider_row(ui, buckets["Audio"], "master", "Master volume", 0, 1, 0.05)
+	_slider_row(ui, buckets["Audio"], "voice", "Voice volume", 0, 1, 0.05)
+	_slider_row(ui, buckets["Controls"], "touch_scale", "Touch button size", 0.8, 1.4, 0.05)
+	_slider_row(ui, buckets["Controls"], "touch_opacity", "Touch button opacity", 0.35, 1.0, 0.05)
+	_check_row(ui, buckets["Controls"], "aim_assist", "Aim assist", false)
+	_check_row(ui, buckets["Game"], "tips", "Loading and play tips", true)
+	_check_row(ui, buckets["Game"], "subtitles", "Subtitles", true)
+	_check_row(ui, buckets["Game"], "camera_shake", "Camera shake", true)
+
+
+static func _slider_row(ui: Node, col: VBoxContainer, key: String, title: String, min_v: float, max_v: float, step: float) -> void:
+	var lab: = Label.new()
+	lab.text = title
+	lab.add_theme_font_size_override("font_size", 16)
+	col.add_child(lab)
+	var s: = HSlider.new()
+	s.min_value = min_v
+	s.max_value = max_v
+	s.step = step
+	s.custom_minimum_size.y = 36
+	s.value_changed.connect(func(v):
+		if ui.has_signal("setting_changed"):
+			ui.emit_signal("setting_changed", key, v)
+	)
+	col.add_child(s)
+	ui.opt_sliders[key] = s
+
+
+static func _check_row(ui: Node, col: VBoxContainer, key: String, title: String, default_on: bool) -> void:
+	var option: = CheckButton.new()
+	option.text = title
+	option.button_pressed = default_on
+	option.custom_minimum_size.y = 46
+	option.toggled.connect(func(on):
+		if ui.has_signal("setting_changed"):
+			ui.emit_signal("setting_changed", key, on)
+	)
+	col.add_child(option)
+	ui.opt_checks[key] = option
 
 
 static func _is_header(c: Label) -> bool:

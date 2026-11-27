@@ -1,5 +1,6 @@
 class_name World
 extends Node3D
+# Builds the town, navmesh, and lights, and warms shaders a slice at a time.
 
 signal radiation_entered(body: Node3D)
 signal radiation_exited(body: Node3D)
@@ -22,7 +23,7 @@ const NAV_LINK_STEP: = 3.0
 const HIDE_CHANCE: = 0.45
 
 
-var FRAME_BUDGET_USEC: = 45000 if OS.has_feature("web") else 12000
+var FRAME_BUDGET_USEC: = 12000
 
 
 const WARM_FAR: = 3000.0
@@ -175,7 +176,8 @@ func warm_pipelines(view: Transform3D, fov: float, like: Viewport, look: Environ
 	var far: = 0.5
 	while true:
 		if budget_msec > 0 and Time.get_ticks_msec() - started >= budget_msec:
-			break
+			await get_tree().process_frame
+			started = Time.get_ticks_msec()
 		cam.far = minf(far, max_far)
 		await get_tree().process_frame
 		var now: = _pipeline_compiles()
@@ -188,12 +190,14 @@ func warm_pipelines(view: Transform3D, fov: float, like: Viewport, look: Environ
 
 	for frac in WARM_LIGHT_RANGES:
 		if budget_msec > 0 and Time.get_ticks_msec() - started >= budget_msec:
-			break
+			await get_tree().process_frame
+			started = Time.get_ticks_msec()
 		var batch: = 1
 		var i: = 0
 		while i < lights.size():
 			if budget_msec > 0 and Time.get_ticks_msec() - started >= budget_msec:
-				break
+				await get_tree().process_frame
+				started = Time.get_ticks_msec()
 			for l in lights.slice(i, i + batch):
 				if l is OmniLight3D:
 					l.omni_range = full[l] * frac
