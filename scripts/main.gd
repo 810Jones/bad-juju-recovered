@@ -47,6 +47,9 @@ const STARVE_HP_PER_SECOND: = 0.2
 
 var profile: = Profile.new()
 var world: World
+# Town geometry, the player body, and defenses stay unbuilt until a run starts so the menu can show first.
+var _campaign_ready: = false
+var _campaign_building: = false
 var loot: LootFlow
 var hiders: HidingZombies
 var cycle: DayNightCycle
@@ -384,54 +387,9 @@ func _ready() -> void :
 		await _take_shot("%s/%s-loading.png" % [shot_out, debug_tour], false)
 
 
-	for path in GameAudio.paths():
-		ResourceLoader.load_threaded_request(path)
-
-	seed(1337)
+	# Forest menu only. The town build waits until Campaign, continue, or a co-op match.
 	world = World.new()
 	add_child(world)
-	await world.build_async( func(step, frac): ui.set_loading(step, frac))
-	ContainerPlacer.place(world)
-	env_world = EnvWorld.new()
-	add_child(env_world)
-	env_world.setup(self)
-	await get_tree().physics_frame
-	preload("res://scripts/env/td3_dressing.gd").build(world, preload("res://scripts/map/zones_v1.gd").low_quality())
-	defenses = FieldDefenses.new()
-	defenses.game = self
-	add_child(defenses)
-	cover_field = DeployableCover.new()
-	cover_field.game = self
-	add_child(cover_field)
-
-	machine = RadMachine.new()
-	add_child(machine)
-	machine.position = world.get_spawn_point() + MACHINE_AT_BASE
-	machine.setup(self)
-	workbench = WorkbenchStation.new()
-	add_child(workbench)
-	workbench.setup(self)
-	KeyProps.dress(env_world)
-	if debug_bot_days > 0 or debug_tour != "":
-		seed(debug_seed)
-	else:
-		randomize()
-
-	cycle = DayNightCycle.new()
-	cycle.lights = WeatherFx.LIGHTS
-	cycle.nightfall.connect(_on_nightfall)
-	cycle.dawn.connect(_on_dawn)
-	add_child(cycle)
-	spawner = NightSpawner.new()
-	spawner.pacing_event.connect(_on_loop_pacing)
-	add_child(spawner)
-	player = Player.new()
-	add_child(player)
-	player.setup()
-	player.apply_look(profile.look)
-	await get_tree().process_frame
-	world.radiation_entered.connect( func(b): if b == player: player.in_radiation = true)
-	world.radiation_exited.connect( func(b): if b == player: player.in_radiation = false)
 	get_viewport().size_changed.connect(_on_resize)
 	_apply_settings()
 	services = Services.new()
@@ -443,8 +401,6 @@ func _ready() -> void :
 	audio = GameAudio.new()
 	add_child(audio)
 	ui.audio = audio
-	audio.setup_v102(self)
-	await get_tree().process_frame
 	shop_ui = ShopUI.new()
 	ui.root.add_child(shop_ui)
 	shop_ui.setup(ui)
@@ -465,30 +421,17 @@ func _ready() -> void :
 	shop_ui.job_answered.connect(_on_owner_job)
 	shop_ui.item_selected.connect( func(id): if shop_interior: shop_interior.show_item(id))
 	ui.throw_pressed.connect(_throw)
-	for f in world.fires:
-		audio.add_fire(f.light.position, -2.0 if f.size > 1 else -8.0)
-	weather.build_embers(world.fires[0].light.position + Vector3(0, -0.9, 0))
+	weather.build_embers(Vector3(0, -80, 0))
 	embers = weather.embers
-	_frame_camera("menu")
-	var menu_env: Environment = env.duplicate()
-	menu_env.fog_enabled = true
-
-
-	_menu_spawn()
-	var warm_t: = Time.get_ticks_msec()
-	var warm_view: = Transform3D(Basis.looking_at(cam_target - cam_pos), cam_pos)
-
-
-
-	if OS.has_feature("web") or dev_args().has("--quick-warm"):
-		await world.warm_pipelines(warm_view, camera.fov, get_viewport(), menu_env, World.WARM_MENU_FAR, true, World.WARM_MENU_BUDGET_MSEC)
-	else:
-		await world.warm_pipelines(warm_view, camera.fov, get_viewport(), menu_env)
-	print("load: shader warm-up %d ms, ready at %d ms" % [Time.get_ticks_msec() - warm_t, Time.get_ticks_msec()])
+	if _boot_needs_campaign() and not _campaign_ready:
+		await _ensure_campaign()
 	_hide_loading()
 	_on_resize()
 	_enter_menu()
 	if OS.has_feature("web"):
+		var menu_env: Environment = env.duplicate()
+		menu_env.fog_enabled = true
+		var warm_view: = Transform3D(Basis.looking_at(cam_target - cam_pos), cam_pos)
 		world.warm_pipelines_deferred(warm_view, camera.fov, get_viewport(), menu_env)
 	camera.position = cam_pos
 	cam_look = cam_target
@@ -576,6 +519,89 @@ func _ready() -> void :
 
 
 
+
+
+# True when this launch never sits on the menu: dedicated server, host, debug play, or a crashed run.
+func _boot_needs_campaign() -> bool:
+	if auto != "" or coop_cmd == "server" or coop_cmd == "host":
+		return true
+	if debug_tour != "" or debug_bot_days > 0 or debug_shop or debug_warehouse or debug_site_tour != "":
+		return true
+	if auto == "" and _has_save() and resumes_on_launch(Profile.read_with_backup(run_path)):
+		return true
+	return false
+
+
+# Town, player, defenses, and the shader warm-up. Safe to call more than once; the menu calls this on start.
+func _ensure_campaign() -> void :
+	if _campaign_ready:
+		return
+	if _campaign_building:
+		while _campaign_building:
+			await get_tree().process_frame
+		return
+	_campaign_building = true
+	for path in GameAudio.paths():
+		ResourceLoader.load_threaded_request(path)
+	seed(1337)
+	await world.build_async( func(step, frac): ui.set_loading(step, frac))
+	ContainerPlacer.place(world)
+	env_world = EnvWorld.new()
+	add_child(env_world)
+	env_world.setup(self)
+	await get_tree().physics_frame
+	preload("res://scripts/env/td3_dressing.gd").build(world, preload("res://scripts/map/zones_v1.gd").low_quality())
+	defenses = FieldDefenses.new()
+	defenses.game = self
+	add_child(defenses)
+	cover_field = DeployableCover.new()
+	cover_field.game = self
+	add_child(cover_field)
+	machine = RadMachine.new()
+	add_child(machine)
+	machine.position = world.get_spawn_point() + MACHINE_AT_BASE
+	machine.setup(self)
+	workbench = WorkbenchStation.new()
+	add_child(workbench)
+	workbench.setup(self)
+	KeyProps.dress(env_world)
+	if debug_bot_days > 0 or debug_tour != "":
+		seed(debug_seed)
+	else:
+		randomize()
+	cycle = DayNightCycle.new()
+	cycle.lights = WeatherFx.LIGHTS
+	cycle.nightfall.connect(_on_nightfall)
+	cycle.dawn.connect(_on_dawn)
+	add_child(cycle)
+	spawner = NightSpawner.new()
+	spawner.pacing_event.connect(_on_loop_pacing)
+	add_child(spawner)
+	player = Player.new()
+	add_child(player)
+	player.setup()
+	player.apply_look(profile.look)
+	await get_tree().process_frame
+	world.radiation_entered.connect( func(b): if b == player: player.in_radiation = true)
+	world.radiation_exited.connect( func(b): if b == player: player.in_radiation = false)
+	audio.setup_v102(self)
+	if world.fires.size() > 0:
+		for f in world.fires:
+			audio.add_fire(f.light.position, -2.0 if f.size > 1 else -8.0)
+		embers.position = world.fires[0].light.position + Vector3(0, -0.9, 0)
+	var warm_t: = Time.get_ticks_msec()
+	var warm_from: Vector3 = menu_eye if menu_view_ready else camera.global_position
+	var warm_to: Vector3 = menu_look if menu_view_ready else cam_target
+	var warm_view: = Transform3D(Basis.looking_at(warm_to - warm_from), warm_from)
+	var menu_env: Environment = env.duplicate()
+	menu_env.fog_enabled = true
+	if OS.has_feature("web") or dev_args().has("--quick-warm"):
+		await world.warm_pipelines(warm_view, camera.fov, get_viewport(), menu_env, World.WARM_MENU_FAR, true, World.WARM_MENU_BUDGET_MSEC)
+	else:
+		await world.warm_pipelines(warm_view, camera.fov, get_viewport(), menu_env)
+	print("load: shader warm-up %d ms, ready at %d ms" % [Time.get_ticks_msec() - warm_t, Time.get_ticks_msec()])
+	_campaign_ready = true
+	_campaign_building = false
 
 
 func _debug_site_tour(sites: PackedStringArray) -> void :
@@ -710,6 +736,9 @@ func _via_loading(step: String, then: Callable) -> void :
 		return
 	mode = "loading"
 	_show_loading()
+	ui.set_loading(step, 0.0)
+	if not _campaign_ready:
+		await _ensure_campaign()
 	for i in MENU_LOAD_STEPS:
 		ui.set_loading(step, 0.6 * i / float(MENU_LOAD_STEPS - 1))
 		_place_loading_bar()
@@ -1158,7 +1187,7 @@ func _melee_dmg() -> int:
 
 
 func _frame_camera(which: String) -> void :
-	var p: = player.position
+	var p: = player.position if player else Vector3.ZERO
 	if which == "menu" and menu_forest and _menu_forest_view():
 		var drift_f: = Vector3(0, sin(elapsed * 0.09) * 0.03, 0) + menu_right * cos(elapsed * 0.11) * 0.05
 		drift_f -= menu_fwd * 0.06 * menu_cam_kick * menu_cam_kick
@@ -2539,6 +2568,8 @@ func _select_weapon(w: String) -> void :
 
 
 func _update_player(delta: float) -> void :
+	if player == null:
+		return
 	player.model.rotation.x *= pow(0.001, delta)
 	if run.is_empty() or mode != "play":
 		move_target = null
@@ -3096,7 +3127,7 @@ func _enter_menu() -> void :
 			ui.render_settings(profile.settings, services.status_text())
 		ui.show_screen("menu")
 		_maybe_prompt_input_mode()
-	if player and world:
+	if world:
 		_frame_camera("menu")
 
 
@@ -3820,8 +3851,9 @@ func _take_shot(path: String, quit_after: bool) -> void :
 
 
 func _update_ambience(delta: float) -> void :
-	audio.set_ambience(weather.rain_sound_level(), delta, world.is_indoors(player.position))
-	audio.set_music(_is_night(), delta, world.is_indoors(player.position) and mode == "play", int(run.get("day", 1)) >= 12)
+	var indoors: = player != null and world != null and world.is_indoors(player.position)
+	audio.set_ambience(weather.rain_sound_level(), delta, indoors)
+	audio.set_music(_is_night(), delta, indoors and mode == "play", int(run.get("day", 1)) >= 12)
 	audio.set_health(float(run.get("hp", 100)) / _max_hp() if mode == "play" else 1.0, delta)
 	audio.tick_v102(self, delta)
 	if mode == "menu":
@@ -5012,6 +5044,8 @@ func _refresh_friends_ui() -> void :
 
 
 func _start_host_at(ip: String) -> void :
+	if not _campaign_ready:
+		await _ensure_campaign()
 	_use_coop_saves()
 	_apply_identity_to_coop()
 	if coop.start_host(coop_port, ip) != OK:
@@ -5242,6 +5276,8 @@ func _coop_on_join_failed(reason: String) -> void :
 
 
 func _coop_on_welcome(info: Dictionary) -> void :
+	if not _campaign_ready:
+		await _ensure_campaign()
 	if _menu_pending != "":
 		_send_pending_session_request()
 	elif mode != "play":

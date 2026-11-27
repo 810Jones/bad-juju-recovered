@@ -36,7 +36,10 @@ python3 tools/web_lite_textures.py apply --all
 godot --headless --path . --export-release "Web" build-out/web/index.html
 python3 tools/web_lite_textures.py restore
 ```
-`--all` caps every 3D texture at 512 px for the web build only. Without it the pck is about 158 MB; with it, about 104 MB.
+`--all` caps every 3D texture at 512 px for the web build only, and also the menu-zombie PNGs and the forest HDRI (the HDRI is imported uncompressed, so the plain VRAM cap missed it). Without the cap the pck is about 158 MB; with it, about 104 MB before the load-time cuts below.
+
+## Load time (`forge/load-time`, do not merge)
+The web preset excludes files nothing loads: `assets/cc0/models/*/textures/` (the glTF files already embed those images), `assets/items/melee/bat.glb` (the bat is built in code), and `assets/env/models/furniture/pillow.glb`. `assets/cc0/web_1k` is a different material set from `assets/cc0/materials`, not a lower-res copy, so the full materials stay. Every `assets/chars/custom/*.glb` is preloaded. The forest menu no longer waits on `world.build_async`, the player, defenses, or the shader warm-up; that work runs when Campaign, continue, or co-op start is pressed, behind the existing loading screen. `bjGameReady()` is unchanged. One web export with `--all` applied produced `index.pck` of 97356280 bytes.
 
 ## Demo deploy (summary, no hosts or secrets)
 The demo site is internal and has no QA gate. Live stays on v1.0.1 and must not be touched without Brandon's yes. A demo deploy works like this:

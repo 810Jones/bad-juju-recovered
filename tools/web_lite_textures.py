@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Web-only texture cap (v1.102 load speed, rewritten after the Nov 26 box reset).
 apply: set process/size_limit=512 on VRAM-compressed detail maps (nor/rough/arm/ao/...).
-restore: put back the .import files saved by apply (imports are untracked in the recovered repo).
+--all also caps every other VRAM texture, plus the menu zombie PNGs and the forest HDRI
+(those stay large otherwise: the HDRI is imported uncompressed).
+restore: put back the .import files saved by apply.
 """
 import os, re, sys, tarfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -14,13 +16,21 @@ def is_detail(src):
     t = re.split(r'[_.\- ]+', os.path.splitext(src)[0].lower())
     while t and t[-1] in TAIL: t.pop()
     return bool(t) and t[-1] in DETAIL
+def is_menu_cap(path):
+    # Menu cast and the sky HDRI are on the first screen. Cap them even when they are not VRAM-compressed.
+    rel = os.path.relpath(path, ROOT).replace('\\', '/')
+    return rel.startswith('assets/chars/menu_zombies/') or rel.startswith('assets/cc0/hdri/')
 def imports():
     for dp, dns, fns in os.walk(os.path.join(ROOT, 'assets')):
         for f in fns:
-            if f.endswith('.import') and (ALL or is_detail(f[:-7])) and '/ui' not in dp:
-                p = os.path.join(dp, f); t = open(p, encoding='utf-8').read()
-                if 'importer="texture"' in t and 'compress/mode=2' in t:
-                    yield p, t
+            if not f.endswith('.import') or '/ui' in dp:
+                continue
+            p = os.path.join(dp, f); t = open(p, encoding='utf-8').read()
+            if 'importer="texture"' not in t:
+                continue
+            menu = is_menu_cap(p)
+            if menu or ('compress/mode=2' in t and (ALL or is_detail(f[:-7]))):
+                yield p, t
 def apply(limit=512):
     os.makedirs(os.path.dirname(SAVE), exist_ok=True)
     n = 0
