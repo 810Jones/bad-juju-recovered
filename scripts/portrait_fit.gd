@@ -7,13 +7,13 @@ static func max_panel(sz: Vector2) -> float:
 	return minf(360.0, maxf(160.0, sz.x - 32.0))
 
 
-# Body copy for full-screen cards. About 32 px on a 412-wide phone, never scaled by device pixels.
+# Body copy for loading tips and story cards. About 17 px on a 412-wide phone.
 static func story_px(sz: Vector2) -> int:
 	if sz.x < 2.0:
-		return 30
+		return 17
 	if minf(sz.x, sz.y) < 520.0 or sz.x < 1100.0:
-		return int(clampf(round(sz.x * 32.0 / 412.0), 28.0, 34.0))
-	return int(clampf(round(sz.x * 22.0 / 1280.0), 20.0, 26.0))
+		return int(clampf(round(sz.x * 17.0 / 412.0), 16.0, 18.0))
+	return int(clampf(round(sz.x * 20.0 / 1280.0), 18.0, 22.0))
 
 
 static func story_width(sz: Vector2) -> float:
@@ -76,22 +76,48 @@ static func fit_menu(ui: Node, sz: Vector2) -> void:
 	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	panel.grow_horizontal = Control.GROW_DIRECTION_END
 	panel.grow_vertical = Control.GROW_DIRECTION_END
+	var portrait: = sz.y > sz.x or sz.x < 520.0
 	panel.offset_left = 16.0
-	panel.offset_top = top
+	panel.offset_top = 20.0 if portrait else top
 	panel.offset_right = 16.0 + w
-	panel.offset_bottom = top
+	# A zero-height rect hides the buttons. On a phone the column fills the screen.
+	panel.offset_bottom = sz.y - 12.0 if portrait else panel.offset_top
 	panel.custom_minimum_size = Vector2(w, 0)
-	panel.size = Vector2(w, panel.size.y)
+	panel.clip_contents = false
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var title: Label = ui.get("menu_title")
+	var heading: Label = ui.get("menu_heading")
+	var splash: Node = ui.get("menu_splash")
+	if portrait and title:
+		if title.get_parent() != panel:
+			if title.get_parent():
+				title.get_parent().remove_child(title)
+			panel.add_child(title)
+			panel.move_child(title, 0)
+		title.visible = true
+		title.autowrap_mode = TextServer.AUTOWRAP_OFF
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		title.add_theme_constant_override("line_spacing", 0)
+		title.add_theme_font_size_override("font_size", int(clampf(w * 0.2, 52.0, 76.0)))
+		title.custom_minimum_size.x = w
+		if heading:
+			heading.visible = false
+		if ui.has_method("_end_title_splash"):
+			ui.call("_end_title_splash")
+	elif title and splash and title.get_parent() != splash:
+		if title.get_parent():
+			title.get_parent().remove_child(title)
+		(splash as Node).add_child(title)
+		if heading:
+			heading.visible = true
 	var fs: = int(clampf(w / 7.4, 22.0, 40.0 if sz.y < 520.0 else 52.0))
 	var bh: = 46.0 if sz.y < 520.0 else 56.0
-	var heading: Label = ui.get("menu_heading")
 	if heading:
 		heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		heading.custom_minimum_size.x = w
 		heading.add_theme_font_size_override("font_size", fs)
-	var title: Label = ui.get("menu_title")
-	if title:
-		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if title and not portrait:
+		title.autowrap_mode = TextServer.AUTOWRAP_OFF
 		title.custom_minimum_size.x = w
 		title.add_theme_font_size_override("font_size", fs)
 	var blurb: Label = ui.get("menu_blurb")

@@ -2164,6 +2164,14 @@ func _menu_box(lit: bool) -> StyleBoxFlat:
 
 
 func _fade_in_menu() -> void :
+	var vp: = get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1280, 720)
+	if vp.y > vp.x or vp.x < 520.0:
+		# The full-screen title splash covers the forest and the buttons on a phone.
+		_end_title_splash()
+		for c in menu_panel.get_children():
+			if c is CanvasItem:
+				(c as CanvasItem).modulate.a = 1.0
+		return
 	_play_title_splash()
 	var items: = menu_panel.get_children()
 	var delay: = MENU_TITLE_SECONDS * 0.75
@@ -3400,9 +3408,11 @@ func layout_menu_for(sz: Vector2) -> void :
 	_fit_settings_panel(sz, safe)
 	var want_w: = (sz.x - 2.0 * margin) if portrait else 400.0
 	menu_panel.custom_minimum_size.x = minf(want_w, maxf(260.0, sz.x - 48.0))
-	if menu_title:
-		menu_title.add_theme_font_size_override("font_size", 250 if portrait else (96 if small else 190))
-		menu_title.add_theme_constant_override("line_spacing", -60 if portrait else (-20 if small else -46))
+	if menu_title and not portrait:
+		menu_title.add_theme_font_size_override("font_size", 96 if small else 190)
+		menu_title.add_theme_constant_override("line_spacing", -20 if small else -46)
+	elif menu_title:
+		menu_title.add_theme_constant_override("line_spacing", 0)
 	var metrics: = button_metrics(sz)
 	var btn_h: float = float(metrics.get("menu_h", metrics.h))
 	var other_fs: int = int(metrics.get("menu_fs", metrics.fs))
