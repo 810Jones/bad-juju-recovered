@@ -77,18 +77,14 @@ func _apply() -> void :
 	var win: = get_tree().root
 	if win == null:
 		return
-
-
-	if win.content_scale_mode != Window.CONTENT_SCALE_MODE_CANVAS_ITEMS:
+	# One logical pixel per window pixel, expanded to the window, so portrait is not a cropped 16:9.
+	win.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	win.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+	if win.size.x < 2 or win.size.y < 2:
 		return
-	var mobile: = OS.has_feature("android") or OS.has_feature("ios")
-	var scale: = effective_scale(DisplayServer.screen_get_scale(), DisplayServer.screen_get_dpi(), mobile)
-
-	var touch: = DisplayServer.is_touchscreen_available() and (mobile or OS.has_feature("web"))
-	var want: = target_content_size(Vector2(win.size), scale, touch)
-	if want == win.content_scale_size:
-		applied_size = want
+	var want: = Vector2i(win.size)
+	if want == win.content_scale_size and applied_size == want:
 		return
 	applied_size = want
 	win.content_scale_size = want
-	print("phone_scale: window %s px, screen scale %.2f -> content_scale_size %s" % [str(win.size), scale, str(want)])
+	print("phone_scale: content_scale_size %s" % str(want))

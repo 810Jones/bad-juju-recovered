@@ -1,5 +1,6 @@
 class_name VoiceChat
 extends Node
+# Mic capture. Settings can scale the mic, force push-to-talk, and mute other players.
 
 
 
@@ -77,6 +78,8 @@ class Jitter:
 
 var session: Node = null
 var mode: int = Mode.PTT
+var mic_gain: = 1.0
+var mute_others: = false
 var ptt_held: = false
 var self_muted: = true
 var mic_missing: = false
@@ -629,7 +632,7 @@ func _pump_capture(delta: float) -> void :
 		for i in n_out:
 			var p: = _phase + i * ratio
 			var j: = int(p)
-			pcm[i] = _raw[j] + (_raw[j + 1] - _raw[j]) * (p - j)
+			pcm[i] = (_raw[j] + (_raw[j + 1] - _raw[j]) * (p - j)) * clampf(mic_gain, 0.0, 1.0)
 		var advance: = _phase + n_out * ratio
 		var used: = int(advance)
 		_phase = advance - used
@@ -695,6 +698,10 @@ func _pump_playback() -> void :
 			sp["playing"] = false
 			continue
 		var j = sp["jitter"]
+		if mute_others:
+			while j.size() > 0:
+				j.pop()
+			continue
 		if not sp["playing"] and j.ready():
 			sp["playing"] = true
 		if sp["playing"]:

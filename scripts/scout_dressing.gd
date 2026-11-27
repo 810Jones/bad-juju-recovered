@@ -1,5 +1,6 @@
 class_name ScoutDressing
 extends RefCounted
+# Forest dressing. The swamp props stay out until the school gate opens.
 
 
 
@@ -22,8 +23,12 @@ static func place(world: Node3D) -> void :
 	world.add_child(root)
 	var low: bool = ZONES.low_quality()
 	_forest(world, root, low)
-	_swamp(world, root, low)
+	if not bool(world.get_meta("forest_only", false)):
+		_swamp(world, root, low)
+	else:
+		_bound_forest(world, root, low)
 	_school(world, root, low)
+	_school_gate(root)
 	_underground(world, root, low)
 	_debris(world, root, low)
 	_pickups(world, root, low)
@@ -56,6 +61,43 @@ static func _forest(world: Node3D, root: Node3D, low: bool) -> void :
 	_place(world, n, "dry_branches_medium_01", Vector3(-355, 0, -36), 0.9, 1.0, "none")
 	_place(world, n, "moss_01", Vector3(-305, 0, 14), 0.2, 1.0, "none")
 	_place(world, n, "boulder_01", Vector3(-388, 0, -88), 0.4, 1.0, "aabb")
+
+
+static func add_swamp(world: Node3D) -> void:
+	var root: = world.get_node_or_null("ScoutDressing")
+	if root == null or root.get_node_or_null("area_swamp") != null:
+		return
+	_swamp(world, root, ZONES.low_quality())
+
+
+static func _bound_forest(world: Node3D, root: Node3D, _low: bool) -> void:
+	var n: = Node3D.new()
+	n.name = "forest_bound"
+	root.add_child(n)
+	var x: = -420.0
+	while x < -24.0:
+		if x < -350.0 or x > -294.0:
+			_place(world, n, "modular_chainlink_fence", Vector3(x, 0, 56), 0.0, 1.0, "aabb")
+		x += 22.0
+	var z: = -180.0
+	while z < 48.0:
+		_place_piece(world, n, "fir_tree_01", "fir_tree_01_c_LOD0", Vector3(-430, 0, z), 0.3, 1.0, "trunk")
+		z += 28.0
+
+
+static func _school_gate(root: Node3D) -> void:
+	var area: = Area3D.new()
+	area.name = "SchoolGate"
+	area.position = Vector3(-322, 1.2, 28)
+	area.monitoring = true
+	area.monitorable = false
+	area.set_script(load("res://scripts/school_gate.gd"))
+	var shape: = CollisionShape3D.new()
+	var box: = BoxShape3D.new()
+	box.size = Vector3(6.0, 2.4, 2.0)
+	shape.shape = box
+	area.add_child(shape)
+	root.add_child(area)
 
 
 static func _swamp(world: Node3D, root: Node3D, low: bool) -> void :

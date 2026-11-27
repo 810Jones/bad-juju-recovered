@@ -20,6 +20,9 @@ body {
 
 #canvas {
 	display: block;
+	width: 100%;
+	height: 100%;
+	height: 100dvh;
 }
 
 #canvas:focus {
@@ -194,6 +197,23 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 const engine = new Engine(GODOT_CONFIG);
 
 (function () {
+	function bjFitCanvas() {
+		const canvas = document.getElementById('canvas');
+		if (!canvas) {
+			return;
+		}
+		const vv = window.visualViewport;
+		const w = vv ? vv.width : window.innerWidth;
+		const h = vv ? vv.height : window.innerHeight;
+		canvas.style.width = w + 'px';
+		canvas.style.height = h + 'px';
+	}
+	bjFitCanvas();
+	window.addEventListener('resize', bjFitCanvas);
+	window.addEventListener('orientationchange', bjFitCanvas);
+	if (window.visualViewport) {
+		window.visualViewport.addEventListener('resize', bjFitCanvas);
+	}
 	const statusOverlay = document.getElementById('status');
 	const statusProgress = document.getElementById('status-progress');
 	const statusNotice = document.getElementById('status-notice');

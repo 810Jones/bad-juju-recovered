@@ -14,6 +14,17 @@ const DEAD_ZONE_DAMAGE: = 10
 const STORE_ROAD_DAMAGE: = 0.8
 const NAV_GROUP: = "nav_source"
 
+var forest_only: = true
+var swamp_open: = false
+
+const _BEYOND_FOREST: = {
+	"Paving the roads": true, "Fencing the camp": true, "Raising the town": true, 
+	"Building the suburbs": true, "Wrecking the crossroads": true, "Poisoning the ground": true, 
+	"Stocking the shop": true, "Boarding up the warehouse": true, "Planting dead trees": true, 
+	"Raising the village": true, "Flooding the swamp": true, "Raising the far town": true, 
+	"Dressing the streets": true, "Clearing the paths": true, 
+}
+
 const NAV_HOLE_LAYER: = 1 << 9
 
 const NAV_HOLE_MARGIN: = 1.0
@@ -81,13 +92,18 @@ func build_async(on_step: Callable) -> void :
 	]
 	var build_t: = Time.get_ticks_msec()
 	for i in steps.size():
-		on_step.call(steps[i][0], float(i) / (steps.size() + 1))
+		var label: String = steps[i][0]
+		if forest_only and _BEYOND_FOREST.has(label) and not (label == "Flooding the swamp" and swamp_open):
+			continue
+		on_step.call(label, float(i) / (steps.size() + 1))
 		await get_tree().process_frame
 		_slice_start = Time.get_ticks_usec()
 		var step_t: = Time.get_ticks_msec()
 		await steps[i][1].call()
 
 		print("load: step %d %s %d ms" % [i, steps[i][1].get_method(), Time.get_ticks_msec() - step_t])
+	if forest_only:
+		_seal_forest(not swamp_open)
 	on_step.call("Mapping the paths", float(steps.size()) / (steps.size() + 1))
 	preload("res://scripts/world_wayfinding.gd").build(self)
 
@@ -268,16 +284,24 @@ func _paint_textures() -> void :
 
 
 func get_spawn_point() -> Vector3:
-	return get_node("SpawnMarker").global_position
+	var marker: Node3D = get_node_or_null("SpawnMarker")
+	if marker:
+		return marker.global_position
+	return Omj.MENU_CAMP
 
 
 func get_shop_point() -> Vector3:
-	return get_node("ShopMarker").global_position
-
+	var marker: Node3D = get_node_or_null("ShopMarker")
+	if marker:
+		return marker.global_position
+	return Omj.MENU_CAMP + Vector3(40, 0, 0)
 
 
 func get_warehouse_point() -> Vector3:
-	return get_node("WarehouseMarker").global_position
+	var marker: Node3D = get_node_or_null("WarehouseMarker")
+	if marker:
+		return marker.global_position
+	return Omj.MENU_CAMP + Vector3(-40, 0, 20)
 
 
 func get_gate_point() -> Vector3:
@@ -1321,6 +1345,59 @@ func _build_map_zones() -> void :
 	ScoutDressing.place(self)
 	await _breathe()
 
+
+
+func _seal_forest(close_south: bool) -> void:
+	if get_node_or_null("ForestSeal") != null:
+		return
+	var root: = Node3D.new()
+	root.name = "ForestSeal"
+	add_child(root)
+	var r: Rect2 = Expansions.REGIONS["forest"]
+	_seal_span(root, "West", Vector3(r.position.x, 2.0, r.get_center().y), Vector3(1.2, 4.0, r.size.y + 2.0))
+	_seal_span(root, "East", Vector3(r.end.x, 2.0, r.get_center().y), Vector3(1.2, 4.0, r.size.y + 2.0))
+	_seal_span(root, "North", Vector3(r.get_center().x, 2.0, r.position.y), Vector3(r.size.x + 2.0, 4.0, 1.2))
+	if close_south:
+		_seal_span(root, "South", Vector3(r.get_center().x, 2.0, r.end.y), Vector3(r.size.x + 2.0, 4.0, 1.2))
+	else:
+		_seal_span(root, "SouthWest", Vector3(-394.0, 2.0, r.end.y), Vector3(92.0, 4.0, 1.2))
+		_seal_span(root, "SouthEast", Vector3(-158.0, 2.0, r.end.y), Vector3(276.0, 4.0, 1.2))
+
+
+func _seal_span(root: Node3D, span_name: String, at: Vector3, size: Vector3) -> void:
+	var body: = StaticBody3D.new()
+	body.name = span_name
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.position = at
+	var shape: = CollisionShape3D.new()
+	var box: = BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	body.add_child(shape)
+	root.add_child(body)
+
+
+func open_beyond_forest() -> void:
+	if get_node_or_null("Swamp") != null and swamp_open:
+		var south: = get_node_or_null("ForestSeal/South")
+		if south:
+			south.queue_free()
+		return
+	swamp_open = true
+	set_meta("forest_only", false)
+	if not Expansions.unlocked.has("swamp"):
+		Expansions.unlocked.append("swamp")
+		Expansions.revision += 1
+	var south_wall: = get_node_or_null("ForestSeal/South")
+	if south_wall:
+		south_wall.queue_free()
+		_seal_span(get_node("ForestSeal"), "SouthWest", Vector3(-394.0, 2.0, Expansions.REGIONS["forest"].end.y), Vector3(92.0, 4.0, 1.2))
+		_seal_span(get_node("ForestSeal"), "SouthEast", Vector3(-158.0, 2.0, Expansions.REGIONS["forest"].end.y), Vector3(276.0, 4.0, 1.2))
+	await get_tree().process_frame
+	if get_node_or_null("Swamp") == null:
+		await _build_env("swamp")
+	ScoutDressing.add_swamp(self)
 
 
 func _build_env(part: String) -> void :

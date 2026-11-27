@@ -336,13 +336,8 @@ func _ready() -> void :
 	ui = GameUI.new()
 	add_child(ui)
 	_connect_ui()
-	if coop_ws_url == "" and OS.has_feature("web"):
-		var page_ws: = ""
-		if ui.has_method("_page_ws_url"):
-			page_ws = str(ui._page_ws_url())
-		if page_ws != "":
-			coop_ws_url = page_ws
-	ui.set_join_endpoint(coop_ws_url, "")
+	# The demo site only serves the web build. Quick join uses the relay named in CoopSession.
+	ui.set_join_endpoint(coop_ws_url if coop_ws_url != "" else CoopSession.LIVE_WSS_URL, "")
 	coop = CoopSession.new()
 	add_child(coop)
 	coop.pack_state = Callable(self, "_coop_pack_state")
@@ -543,6 +538,12 @@ func _ensure_campaign() -> void :
 		return
 	_campaign_building = true
 	seed(1337)
+	world.forest_only = true
+	world.swamp_open = _saved_school_passed()
+	world.set_meta("forest_only", not world.swamp_open)
+	if world.swamp_open and not Expansions.unlocked.has("swamp"):
+		Expansions.unlocked.append("swamp")
+		Expansions.revision += 1
 	await world.build_async( func(_step, frac):
 		if ui:
 			ui.set_loading("", 0.35 + frac * 0.45)
@@ -584,6 +585,7 @@ func _ensure_campaign() -> void :
 	player = Player.new()
 	add_child(player)
 	player.setup()
+	player.add_to_group("player")
 	player.apply_look(profile.look)
 	if mode == "menu":
 		player.visible = false
@@ -675,6 +677,8 @@ func _collect_res(dir: String, out: PackedStringArray) -> void:
 
 # Full pipeline warm-up. Runs on the menu and always finishes; gameplay waits for it.
 func _warm_menu_pipelines() -> void:
+	if OS.get_environment("BJ_PROOF") == "1":
+		return
 	if world == null or camera == null or env == null:
 		return
 	var warm_from: Vector3 = menu_eye if menu_view_ready else camera.global_position
@@ -1314,6 +1318,7 @@ func _frame_camera(which: String) -> void :
 
 			look = Vector3(0.35, 0, -0.1)
 		cam_target = p + Platform.orbit_offset(look, cam_yaw, cam_pitch)
+		cam_pos = _camera_clear(p + Vector3(0, 1.6, 0), cam_pos)
 		if play_cam_kick > 0.0 and not ui.reduced_flash:
 			var k: = play_cam_kick * play_cam_kick * 0.12
 			var jolt: = Vector3(sin(elapsed * 91.0), cos(elapsed * 77.0), sin(elapsed * 63.0)) * k
@@ -1478,10 +1483,40 @@ func _run_sweep(delta: float) -> void :
 	_take_shot("%s/look-%s-%d.png" % [shot_out, s[0], s[1]], sweep.is_empty())
 
 
+func _woods_spawn() -> Vector3:
+	return Omj.MENU_CAMP
+
+
+func _in_forest(p: Vector3) -> bool:
+	return Expansions.REGIONS["forest"].has_point(Vector2(p.x, p.z))
+
+
+func _saved_school_passed() -> bool:
+	if not FileAccess.file_exists(run_path) and not FileAccess.file_exists(run_path + ".bak"):
+		return false
+	var d: Variant = Profile.read_with_backup(run_path)
+	if typeof(d) != TYPE_DICTIONARY:
+		return false
+	var saved: Variant = d.get("run", {})
+	if typeof(saved) != TYPE_DICTIONARY:
+		return false
+	return bool(saved.get("school_passed", false))
+
+
+func on_school_passed() -> void:
+	if run.is_empty() or bool(run.get("school_passed", false)):
+		return
+	run["school_passed"] = true
+	_save_run()
+	if ui:
+		ui.toast("The swamp is open")
+	world.open_beyond_forest()
+
+
 func _on_start() -> void :
 	player.apply_look(profile.look)
 	_new_run()
-	player.position = EnvExtras.COT_SPAWN if env_world else world.get_spawn_point()
+	player.position = _woods_spawn()
 
 	player.rotation = Vector3(0, - PI / 4, 0)
 	cycle.start_day()
@@ -2345,7 +2380,29 @@ func _is_look_drag(event: InputEvent) -> bool:
 	return false
 
 
+func _camera_clear(from: Vector3, to: Vector3) -> Vector3:
+	if not is_inside_tree() or get_world_3d() == null:
+		return to
+	var space: = get_world_3d().direct_space_state
+	if space == null:
+		return to
+	var q: = PhysicsRayQueryParameters3D.create(from, to)
+	q.collide_with_areas = false
+	q.collision_mask = 1
+	if player:
+		q.exclude = [player.get_rid()]
+	var hit: = space.intersect_ray(q)
+	if hit.is_empty():
+		return to
+	var back: Vector3 = from - hit.position
+	if back.length() < 0.05:
+		return hit.position
+	return hit.position + back.normalized() * 0.4
+
+
 func _apply_look_relative(dx: float, dy: float) -> void :
+	if absf(dx) < 0.75 and absf(dy) < 0.75:
+		return
 	var s: = _look_settings()
 	var next: = Platform.apply_look_delta(cam_yaw, cam_pitch, dx, dy, float(s.look_sensitivity), bool(s.invert_y))
 	cam_yaw = next.x
@@ -3624,6 +3681,12 @@ func _saved_day() -> int:
 
 func _on_setting(key: String, value: Variant) -> void :
 	profile.settings[key] = value
+	if key == "difficulty":
+		ui.difficulty = str(value)
+		if not run.is_empty():
+			run.difficulty = str(value)
+			_save_run()
+			ui.toast("Difficulty is now %s" % str(value).capitalize())
 	profile.save()
 	preload("res://scripts/settings_file.gd").save_from(profile.settings)
 	_apply_settings()
@@ -3634,6 +3697,8 @@ func _apply_settings() -> void :
 	var s: Dictionary = Platform.merge_look_settings(profile.settings)
 	profile.settings = s
 	ui.apply_options(s)
+	if s.has("difficulty"):
+		ui.difficulty = str(s.difficulty)
 	if voice_ui and voice_ui.has_method("set_touch_controls"):
 		voice_ui.set_touch_controls(Platform.wants_touch(s))
 	if camera:
@@ -3662,6 +3727,16 @@ func _apply_settings() -> void :
 	var mobile: = OS.has_feature("web") or OS.has_feature("mobile")
 	Engine.physics_ticks_per_second = 30 if q == "low" else (45 if mobile else 60)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if bool(s.get("vsync", true)) else DisplayServer.VSYNC_DISABLED)
+	var master_bus: = AudioServer.get_bus_index("Master")
+	if master_bus >= 0:
+		AudioServer.set_bus_mute(master_bus, bool(s.get("audio_mute", false)))
+	if voice:
+		voice.mic_gain = clampf(float(s.get("mic_volume", 1.0)), 0.0, 1.0)
+		voice.mute_others = bool(s.get("mute_others", false))
+		if voice.has_method("set_mode"):
+			voice.set_mode(0 if bool(s.get("voice_ptt", true)) else 1)
+		if voice.has_method("set_self_mute"):
+			voice.set_self_mute(bool(s.get("mute_self", true)))
 
 
 func _place_cover() -> void :
@@ -3893,6 +3968,8 @@ func _load_run() -> bool:
 		run.lvl[k] = int(run.lvl[k])
 	player.apply_look(profile.look)
 	player.position = Vector3(d.player[0], 0, d.player[1])
+	if not bool(run.get("school_passed", false)) and not _in_forest(player.position):
+		player.position = _woods_spawn()
 	player.rotation = Vector3(0, PI / 2, 0)
 	cycle.phase = run.phase
 	Season.apply(run)
@@ -4758,7 +4835,7 @@ func _respawn(cause: String) -> void :
 		_end_mission(false, "You fell. The hold is lost.")
 	run.hp = _max_hp()
 	run.hunger = 100.0
-	player.position = world.get_spawn_point()
+	player.position = _woods_spawn()
 	player.rotation = Vector3(0, PI / 2, 0)
 	_frame_camera("play")
 	camera.position = cam_pos
@@ -5418,6 +5495,7 @@ func _enter_play_as_client() -> void :
 	_drop_warehouse()
 	mode = "play"
 	player.visible = true
+	player.position = _woods_spawn()
 	world.set_menu_breach(false)
 	_clear_zombies()
 	cycle.running = false
@@ -5461,7 +5539,7 @@ func _ensure_coop_avatar(id: int) -> Player:
 	add_child(p)
 	p.setup()
 	p.apply_look(profile.look)
-	p.position = world.get_spawn_point() + Vector3(1.6, 0, 1.2)
+	p.position = _woods_spawn() + Vector3(1.6, 0, 1.2)
 	p.set_meta("coop_hp", _max_hp())
 	coop_avatars[id] = p
 	return p

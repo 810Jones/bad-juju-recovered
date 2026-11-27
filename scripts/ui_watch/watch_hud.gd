@@ -1,5 +1,6 @@
 class_name WatchHud
 extends Control
+# Draws the life bars, the objective title, and the player-name line.
 
 
 
@@ -281,11 +282,11 @@ func _layout() -> void :
 
 	var mm: Control = ui.minimap
 	if mm:
-		var r: = mm.get_global_rect()
-		_party.offset_right = - (sz.x - r.end.x)
-		_party.offset_left = _party.offset_right - 220.0
-		_party.offset_top = r.end.y + 6.0
-		_party.add_theme_font_size_override("font_size", 12 if _phone else 14)
+		place_name_under_map(sz)
+	if portrait:
+		_weapon.visible = false
+	else:
+		_weapon.visible = true
 
 	var anchor_y: = sz.y - safe.end.y
 	var above: = 0.0
@@ -343,6 +344,20 @@ func _update_text(delta: float) -> void :
 	_heal.text = "Heal %d" % int(_d.get("medicine", 0))
 	_heal.disabled = int(_d.get("medicine", 0)) <= 0
 	_party.text = _party_text()
+
+
+func place_name_under_map(sz: Vector2) -> void:
+	if _party == null:
+		return
+	var right: = 12.0
+	var map_h: = 112.0
+	_party.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_party.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_party.custom_minimum_size.x = minf(150.0, maxf(80.0, sz.x * 0.4))
+	_party.offset_right = -right
+	_party.offset_left = _party.offset_right - _party.custom_minimum_size.x
+	_party.offset_top = right + map_h + 8.0
+	_party.add_theme_font_size_override("font_size", 12 if _phone else 14)
 
 
 func _party_text() -> String:

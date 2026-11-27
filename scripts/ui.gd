@@ -1,6 +1,7 @@
 class_name GameUI
 extends CanvasLayer
 # Builds the HUD and menus in code, and emits a signal for each button.
+const _PortraitFit = preload("res://scripts/portrait_fit.gd")
 
 signal start_pressed
 signal look_step(field: String, dir: int)
@@ -179,7 +180,7 @@ var sprint_btn: Button
 var fund_label: Label
 var outlook_panel: Control
 var outlook_label: Label
-var settings_tabs: TabContainer
+var settings_tabs: Control
 var layout_preview: Control
 var on_screen_pad: OnScreenPad
 var emote_wheel: Control
@@ -249,6 +250,9 @@ var play_btn: Button
 var town_bar: ProgressBar
 var opt_sliders: Dictionary = {}
 var opt_checks: Dictionary = {}
+var opt_readouts: Dictionary = {}
+var difficulty_setting_btns: Dictionary = {}
+var settings_show_tab: Callable = Callable()
 var tips_on: = true
 var subtitles_on: = true
 var fps_label: Label
@@ -302,6 +306,7 @@ var dev_box: VBoxContainer
 var menu_screen: = "menu"
 var dev_menu: = false
 var coop_status: Label
+var join_retry_btn: Button
 var roster_panel: PanelContainer
 var roster_list: VBoxContainer
 var vote_panel: PanelContainer
@@ -622,6 +627,10 @@ func show_screen(which: String) -> void :
 		layout_play()
 	elif which == "create":
 		_layout_create_for(_create_view_size())
+	else:
+		var shown: = get_viewport().get_visible_rect().size if is_inside_tree() else Vector2.ZERO
+		if shown.x > 1.0:
+			_PortraitFit.apply(self, shown)
 
 
 
@@ -785,6 +794,12 @@ func render_settings(s: Dictionary, google_sub: String) -> void :
 	if opt_checks:
 		for key in opt_checks:
 			opt_checks[key].set_pressed_no_signal(bool(s.get(key, opt_checks[key].button_pressed)))
+	if opt_readouts:
+		for key in opt_readouts:
+			var shown: Variant = s.get(key, opt_sliders[key].value if opt_sliders.has(key) else 0)
+			opt_readouts[key].text = SettingsTabs.format_value(key, shown)
+	for key in difficulty_setting_btns:
+		difficulty_setting_btns[key].set_pressed_no_signal(str(s.get("difficulty", difficulty)) == key)
 	_sub(google_btn).text = google_sub
 	if menu_hint:
 		menu_hint.text = _menu_hint_text(_menu_layout_size)
@@ -2058,9 +2073,18 @@ func _build_menu() -> void :
 	dev_box.add_child(session_browser)
 	v.add_child(dev_box)
 	coop_status = _label("", 15, C_MUTED)
+	coop_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	coop_status.custom_minimum_size.x = 280
 	coop_status.add_theme_constant_override("outline_size", 5)
 	coop_status.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	v.add_child(coop_status)
+	multiplayer_box.add_child(coop_status)
+	join_retry_btn = _menu_button("Retry", "Try the game server again")
+	join_retry_btn.visible = false
+	join_retry_btn.pressed.connect(func():
+		join_retry_btn.visible = false
+		quick_join_pressed.emit()
+	)
+	multiplayer_box.add_child(join_retry_btn)
 	var vp: = get_viewport()
 	if vp and not vp.size_changed.is_connected(_layout_menu):
 		vp.size_changed.connect(_layout_menu)
@@ -2223,7 +2247,7 @@ func _build_settings() -> void :
 	music_slider = _slider( func(x): setting_changed.emit("music", x))
 	v.add_child(music_slider)
 	v.add_child(_header("Controls"))
-	var mode_row: = HBoxContainer.new()
+	var mode_row: = VBoxContainer.new()
 	mode_row.add_theme_constant_override("separation", 8)
 	for spec in [["auto", "Auto"], ["touch", "Touch"], ["kbm", "Keyboard & mouse"]]:
 		var b: = _button(spec[1])
@@ -2408,6 +2432,9 @@ func apply_options(settings: Dictionary) -> void :
 	var touch_opacity: = float(settings.get("touch_opacity", 1.0))
 	var touch: = Platform.wants_touch(settings)
 	touch_controls = touch
+	if joystick:
+		joystick.deadzone = clampf(float(settings.get("stick_deadzone", 0.12)), 0.0, 0.45)
+		joystick.modulate.a = touch_opacity
 	if current == "play":
 		if joystick:
 			joystick.visible = touch
@@ -3122,7 +3149,13 @@ func _set_difficulty(d: String) -> void :
 
 func set_coop_status(text: String) -> void :
 	if coop_status:
-		coop_status.text = text
+		var shown: = text
+		if text.begins_with("Joining "):
+			shown = "Joining the game server..."
+		coop_status.text = shown
+	if join_retry_btn:
+		var failed: = text.begins_with("Could not") or text.begins_with("No host") or text.begins_with("The game server")
+		join_retry_btn.visible = failed
 
 
 
@@ -3432,6 +3465,7 @@ func layout_menu_for(sz: Vector2) -> void :
 	_layout_input_choice(sz, use_safe)
 	_layout_create_for(sz)
 	preload("res://scripts/landscape_layout.gd").fit_menu(self, sz)
+	_PortraitFit.apply(self, sz)
 
 
 func _unhandled_input(event: InputEvent) -> void :
@@ -3455,6 +3489,7 @@ func layout_play() -> void :
 	_fit_shop_mission(vp, safe)
 	place_top_right()
 	_layout_hud_chrome(vp, safe)
+	_PortraitFit.apply(self, vp)
 
 
 func layout_for_test(view_size: Vector2, safe: Rect2) -> void :

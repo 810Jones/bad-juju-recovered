@@ -215,16 +215,17 @@ static func build(world: Node3D, low: bool) -> Dictionary:
 		for x in xs:
 			_collide(body, Transform3D((x as Transform3D).basis.orthonormalized(), (x as Transform3D).origin * Vector3(1, 0, 1)), Vector3(seg, 1.4, 0.25), false)
 		st["fence_segments"] = n
-	# Wagon + windmill in the village west field.
-	var wagon: = _bake("old_wagon")
-	if not wagon.is_empty():
+	# Wagon + windmill sit in the village field, so they stay out of a forest-only start.
+	var beyond: = not bool(world.get_meta("forest_only", false))
+	var wagon: = _bake("old_wagon") if beyond else {}
+	if beyond and not wagon.is_empty():
 		var wx: = _xf_at(wagon, FIELD + Vector3(9, 0, 6), _fit(wagon, 2.2), 0.6)
 		_place(root, wagon, [wx], "TD3Wagon", 160.0)
 		var wab: AABB = wagon.aabb
 		var wsc: = _fit(wagon, 2.2)
 		_collide(body, Transform3D(Basis(Vector3.UP, 0.6), FIELD + Vector3(9, 0, 6) + Vector3(wab.get_center().x, 0, wab.get_center().z) * wsc), Vector3(wab.size.x * wsc, 2.0, wab.size.z * wsc), false)
-	var mill: = _bake("windmill")
-	if not mill.is_empty():
+	var mill: = _bake("windmill") if beyond else {}
+	if beyond and not mill.is_empty():
 		var s: = _fit(mill, 13.0)
 		var xf: = _xf_at(mill, FIELD, s, -0.4)
 		_place(root, mill, [xf], "TD3Windmill", 260.0)

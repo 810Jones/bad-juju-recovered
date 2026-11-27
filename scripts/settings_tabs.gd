@@ -4,29 +4,51 @@ extends RefCounted
 
 
 
-const TABS: = ["Controls", "Camera", "Graphics", "Audio", "Game"]
+const TABS: = ["Controls", "Camera", "Graphics", "Audio", "Game", "Voice"]
 
 
-static func split(ui: Node, body: VBoxContainer) -> TabContainer:
+static func split(ui: Node, body: VBoxContainer) -> Control:
 	return _split_move(ui, body)
 
 
-static func _split_move(ui: Node, body: VBoxContainer) -> TabContainer:
-	var tabs: = TabContainer.new()
-	tabs.name = "SettingsTabs"
-	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+static func _split_move(ui: Node, body: VBoxContainer) -> Control:
+	var host: = VBoxContainer.new()
+	host.name = "SettingsTabs"
+	host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.add_theme_constant_override("separation", 8)
+	var bar: = HFlowContainer.new()
+	bar.add_theme_constant_override("h_separation", 6)
+	bar.add_theme_constant_override("v_separation", 6)
+	host.add_child(bar)
 	var buckets: = {}
+	var pages: Array = []
+	var buttons: Array = []
+	var sz: = Vector2(412, 915)
+	if ui.is_inside_tree():
+		sz = ui.get_viewport().get_visible_rect().size
+	var page_h: = clampf(sz.y - 230.0, 280.0, 560.0)
 	for name in TABS:
+		var b: = Button.new()
+		b.text = name
+		b.toggle_mode = true
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(104, 40)
+		bar.add_child(b)
+		buttons.append(b)
 		var scroll: = ScrollContainer.new()
+		scroll.name = "Page" + name
 		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		scroll.custom_minimum_size = Vector2(0, page_h)
+		scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var col: = VBoxContainer.new()
-		col.add_theme_constant_override("separation", 10)
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", 8)
 		scroll.add_child(col)
-		tabs.add_child(scroll)
-		tabs.set_tab_title(tabs.get_tab_count() - 1, name)
+		scroll.visible = false
+		host.add_child(scroll)
+		pages.append(scroll)
 		buckets[name] = col
+		b.pressed.connect(_select_tab.bind(name, buttons, pages))
 	var title: Node = body.get_child(0) if body.get_child_count() > 0 else null
 	var rest: Array = []
 	for i in range(1, body.get_child_count()):
@@ -39,22 +61,21 @@ static func _split_move(ui: Node, body: VBoxContainer) -> TabContainer:
 			current = _bucket_for(str(c.text))
 		body.remove_child(c)
 		buckets[current].add_child(c)
-
-	if title:
-		body.add_child(tabs)
-	else:
-		body.add_child(tabs)
-	_add_layout_editor(ui, buckets["Controls"])
-	tabs.custom_minimum_size.y = 480
+	body.add_child(host)
 	_add_game_options(ui, buckets)
-	ui.settings_tabs = tabs
-	return tabs
+	_add_layout_editor(ui, buckets["Controls"])
+	_select_tab(TABS[0], buttons, pages)
+	ui.settings_tabs = host
+	ui.settings_show_tab = _select_tab.bind(buttons, pages)
+	if title == null:
+		pass
+	return host
 
 
 static func _add_game_options(ui: Node, buckets: Dictionary) -> void:
 	ui.opt_sliders = {}
 	ui.opt_checks = {}
-	_slider_row(ui, buckets["Graphics"], "resolution_scale", "Resolution scale", 0.5, 1.0, 0.05)
+	_slider_row(ui, buckets["Graphics"], "resolution_scale", "Render scale", 0.5, 1.0, 0.05)
 	_slider_row(ui, buckets["Graphics"], "view_distance", "View distance", 400, 3000, 50)
 	_slider_row(ui, buckets["Graphics"], "fps_cap", "FPS cap (0 = off)", 0, 120, 5)
 	_check_row(ui, buckets["Graphics"], "shadows", "Shadows", true)
@@ -65,9 +86,22 @@ static func _add_game_options(ui: Node, buckets: Dictionary) -> void:
 	_slider_row(ui, buckets["Controls"], "touch_scale", "Touch button size", 0.8, 1.4, 0.05)
 	_slider_row(ui, buckets["Controls"], "touch_opacity", "Touch button opacity", 0.35, 1.0, 0.05)
 	_check_row(ui, buckets["Controls"], "aim_assist", "Aim assist", false)
-	_check_row(ui, buckets["Game"], "tips", "Loading and play tips", true)
+	_slider_row(ui, buckets["Controls"], "stick_deadzone", "Joystick dead-zone", 0.0, 0.4, 0.01)
+	_note(buckets["Controls"], "Desktop keys: Move W A S D. Look: right mouse or drag. Attack: left mouse. Interact E. Jump Space. Talk V. Mute mic M. Menu Esc.")
+	var key_note: Node = buckets["Controls"].get_child(buckets["Controls"].get_child_count() - 1)
+	buckets["Controls"].move_child(key_note, mini(3, buckets["Controls"].get_child_count() - 1))
+	_check_row(ui, buckets["Audio"], "audio_mute", "Mute all", false)
+	var game_at: int = int(buckets["Game"].get_child_count())
+	_check_row(ui, buckets["Game"], "tips", "Show tips", true)
 	_check_row(ui, buckets["Game"], "subtitles", "Subtitles", true)
 	_check_row(ui, buckets["Game"], "camera_shake", "Camera shake", true)
+	_difficulty_row(ui, buckets["Game"])
+	_to_front(buckets["Game"], game_at)
+	_check_row(ui, buckets["Voice"], "voice_ptt", "Push to talk", true)
+	_slider_row(ui, buckets["Voice"], "mic_volume", "Mic volume", 0.0, 1.0, 0.05)
+	_check_row(ui, buckets["Voice"], "mute_self", "Mute my mic", true)
+	_check_row(ui, buckets["Voice"], "mute_others", "Mute other players", false)
+	_note(buckets["Voice"], "Push to talk uses V. Mute my mic uses M. Other players stay silent while Mute other players is on.")
 
 
 static func _slider_row(ui: Node, col: VBoxContainer, key: String, title: String, min_v: float, max_v: float, step: float) -> void:
@@ -75,12 +109,20 @@ static func _slider_row(ui: Node, col: VBoxContainer, key: String, title: String
 	lab.text = title
 	lab.add_theme_font_size_override("font_size", 16)
 	col.add_child(lab)
+	var readout: = Label.new()
+	readout.text = format_value(key, min_v)
+	readout.add_theme_font_size_override("font_size", 14)
+	col.add_child(readout)
+	if ui.get("opt_readouts") == null:
+		ui.opt_readouts = {}
+	ui.opt_readouts[key] = readout
 	var s: = HSlider.new()
 	s.min_value = min_v
 	s.max_value = max_v
 	s.step = step
 	s.custom_minimum_size.y = 36
 	s.value_changed.connect(func(v):
+		readout.text = format_value(key, v)
 		if ui.has_signal("setting_changed"):
 			ui.emit_signal("setting_changed", key, v)
 	)
@@ -119,9 +161,72 @@ static func _bucket_for(text: String) -> String:
 		return "Controls"
 	if t in ["Look sensitivity", "Field of view", "Camera smoothing", "Camera distance", "Camera height", "Invert look Y"] or t.find("Invert") >= 0:
 		return "Camera"
-	if t in ["Graphics quality", "Damage numbers", "Reduce flashes"] or t.find("flash") >= 0:
+	if t in ["Graphics quality", "Reduce flashes"] or t.find("flash") >= 0:
 		return "Graphics"
+	if t == "Damage numbers":
+		return "Game"
+	if t.find("Voice") >= 0 or t.find("Push to talk") >= 0 or t.find("Mic") >= 0:
+		return "Voice"
 	return "Game"
+
+
+static func _select_tab(name: String, buttons: Array, pages: Array) -> void:
+	for i in buttons.size():
+		var on: = str(buttons[i].text) == name
+		buttons[i].set_pressed_no_signal(on)
+		pages[i].visible = on
+
+
+static func format_value(key: String, value: Variant) -> String:
+	var n: = float(value)
+	if key in ["master", "voice", "mic_volume", "touch_opacity", "resolution_scale"]:
+		return "%d%%" % int(round(n * 100.0))
+	if key in ["stick_deadzone", "touch_scale"]:
+		return "%.2f" % n
+	if key in ["fps_cap", "view_distance"]:
+		return str(int(n))
+	return str(value)
+
+
+static func _to_front(col: VBoxContainer, from_index: int) -> void:
+	var kids: Array = []
+	for i in range(from_index, col.get_child_count()):
+		kids.append(col.get_child(i))
+	for i in kids.size():
+		col.move_child(kids[i], i)
+
+
+static func _note(col: VBoxContainer, text: String) -> void:
+	var lab: = Label.new()
+	lab.text = text
+	lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lab.custom_minimum_size.x = 300
+	lab.add_theme_font_size_override("font_size", 14)
+	col.add_child(lab)
+
+
+static func _difficulty_row(ui: Node, col: VBoxContainer) -> void:
+	var lab: = Label.new()
+	lab.text = "Difficulty"
+	lab.add_theme_font_size_override("font_size", 16)
+	col.add_child(lab)
+	_note(col, "Changes this run now, and the next new game. Saved with the run and in settings.")
+	var group: = ButtonGroup.new()
+	ui.difficulty_setting_btns = {}
+	for spec in [["normal", "Normal"], ["hard", "Hard"], ["nightmare", "Nightmare"]]:
+		var b: = Button.new()
+		b.text = spec[1]
+		b.toggle_mode = true
+		b.button_group = group
+		b.custom_minimum_size = Vector2(0, 40)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var key: String = spec[0]
+		b.pressed.connect(func():
+			if ui.has_signal("setting_changed"):
+				ui.emit_signal("setting_changed", "difficulty", key)
+		)
+		col.add_child(b)
+		ui.difficulty_setting_btns[key] = b
 
 
 static func _add_layout_editor(ui: Node, col: VBoxContainer) -> void :
@@ -136,7 +241,7 @@ static func _add_layout_editor(ui: Node, col: VBoxContainer) -> void :
 	col.add_child(note)
 	var preview: = Control.new()
 	preview.name = "TouchLayoutPreview"
-	preview.custom_minimum_size = Vector2(280, 200)
+	preview.custom_minimum_size = Vector2(280, 140)
 	preview.clip_contents = true
 	col.add_child(preview)
 	ui.layout_preview = preview

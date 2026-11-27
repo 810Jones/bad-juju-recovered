@@ -9,6 +9,7 @@ const FOLLOW_AT: = RADIUS * 1.15
 const EDGE_MARGIN: = 12.0
 
 var value: = Vector2.ZERO
+var deadzone: = 0.12
 var _origin: = Vector2.ZERO
 var _knob: = Vector2.ZERO
 var _active: = false
@@ -100,7 +101,12 @@ func _drag(p: Vector2) -> void :
 	if d.length() > r:
 		d = d.normalized() * r
 	_knob = _origin + d
-	value = d / r
+	var mag: = d.length() / r
+	var dz: = clampf(deadzone, 0.0, 0.45)
+	if mag <= dz:
+		value = Vector2.ZERO
+	else:
+		value = d.normalized() * ((mag - dz) / (1.0 - dz))
 	queue_redraw()
 
 

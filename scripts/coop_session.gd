@@ -1,5 +1,6 @@
 class_name CoopSession
 extends Node
+# Co-op session. A join that never connects fails with a short message instead of staying on "Joining".
 
 
 
@@ -72,7 +73,7 @@ const MOVE_SEND_INTERVAL: = 1.0 / 30.0
 const SHOP_DOOR_RANGE: = 5.0
 const DEPART_GRACE_SEC: = 60.0
 const JOIN_TIMEOUT_SEC: = 10.0
-const JOIN_TIMEOUT_WS_SEC: = 20.0
+const JOIN_TIMEOUT_WS_SEC: = 12.0
 const SESSIONS_REGISTRY: = preload("res://scripts/coop_sessions.gd")
 const SESSION_WORLDS: = preload("res://scripts/session_worlds.gd")
 const SESSION_ACTIONS: = ["fire", "build", "shop", "throw", "eat", "medicine", "interact", "swap"]
@@ -891,6 +892,7 @@ func receive_network(delta: float = 0.016) -> void :
 func _tick_client(delta: float = 0.016) -> void :
 	var mp: = _client_mp()
 	if mp == null:
+		_fail_if_join_waited()
 		return
 	var st: = mp.get_connection_status()
 	if st == MultiplayerPeer.CONNECTION_CONNECTED:
@@ -919,7 +921,15 @@ func _tick_client(delta: float = 0.016) -> void :
 		return
 	var waited: = (Time.get_ticks_msec() - _join_started_msec) / 1000.0
 	if _join_started_msec > 0 and waited >= join_timeout:
-		_notify_host_gone("No host at %s" % _join_target_label())
+		_notify_host_gone("Could not reach the game server. Retry.")
+
+
+func _fail_if_join_waited() -> void:
+	if _host_gone_emitted or role == Role.SOLO or _join_started_msec <= 0:
+		return
+	var waited: = (Time.get_ticks_msec() - _join_started_msec) / 1000.0
+	if waited >= join_timeout:
+		_notify_host_gone("Could not reach the game server. Retry.")
 
 
 func _notify_host_gone(msg: String) -> void :
