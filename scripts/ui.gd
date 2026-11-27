@@ -1624,7 +1624,6 @@ func hide_menu_for_push() -> void :
 func _next_tip() -> void :
 	_tip_index = (_tip_index + 1) % LOADING_TIPS.size()
 	loading_tip.text = LOADING_TIPS[_tip_index]
-	loading_tip.add_theme_font_size_override("font_size", TIP_FONT)
 
 
 func _build_loading() -> void :
@@ -1757,7 +1756,6 @@ func set_loading_place(site: String, leaving: = false) -> void :
 	loading_place_inside.visible = not leaving
 	if not leaving and str(spec[2]) != "":
 		loading_tip.text = str(spec[2])
-		loading_tip.add_theme_font_size_override("font_size", TIP_FONT)
 	loading_place_box.visible = true
 
 

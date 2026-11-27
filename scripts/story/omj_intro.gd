@@ -595,6 +595,23 @@ func _build_ui() -> void :
 	_choices.add_theme_constant_override("v_separation", 8)
 	v.add_child(_choices)
 	_layer.add_child(_panel)
+	_fit_panel()
+	if not get_viewport().size_changed.is_connected(_fit_panel):
+		get_viewport().size_changed.connect(_fit_panel)
+
+
+func _fit_panel() -> void:
+	var vp: = get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(412, 915)
+	if vp.x < 2.0 or _panel == null:
+		return
+	var w: = PortraitFit.story_width(vp)
+	_panel.offset_left = -w * 0.5
+	_panel.offset_right = w * 0.5
+	if _line:
+		PortraitFit.fit_wrapped(_line, vp, maxf(140.0, w - 40.0))
+		_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if _who:
+		_who.add_theme_font_size_override("font_size", maxi(14, PortraitFit.story_px(vp) - 8))
 
 
 func _make_button(text: String) -> Button:

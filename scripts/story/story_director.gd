@@ -430,6 +430,7 @@ func layout_tracker(sz: Vector2, safe: Rect2, below: float) -> void :
 		return
 	var portrait: = sz.y > sz.x or sz.x < 500.0
 	var fs: = 14 if portrait else 24
+	_tracker.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_tracker.add_theme_font_size_override("font_size", fs)
 	_tracker.add_theme_constant_override("outline_size", 4 if portrait else 6)
 	_tracker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -450,3 +451,27 @@ func layout_tracker(sz: Vector2, safe: Rect2, below: float) -> void :
 		_tracker.offset_right = 200
 		_tracker.offset_top = 96
 		_tracker.offset_bottom = 96
+	_fit_story_card(sz)
+
+
+func _fit_story_card(sz: Vector2) -> void:
+	var w: = PortraitFit.story_width(sz)
+	var fs: = PortraitFit.story_px(sz)
+	if _say:
+		_say.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_say.offset_left = 24.0
+		_say.offset_right = -24.0
+		_say.add_theme_font_size_override("font_size", fs)
+	if _sub_panel:
+		_sub_panel.offset_left = -w * 0.5
+		_sub_panel.offset_right = w * 0.5
+		_sub_panel.offset_bottom = -16.0
+		_sub_panel.offset_top = -16.0 - minf(280.0, sz.y * 0.42)
+	if _sub_label:
+		PortraitFit.fit_wrapped(_sub_label, sz, maxf(140.0, w - 36.0))
+		_sub_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if _choices_box:
+		for b in _choices_box.get_children():
+			if b is Button:
+				(b as Button).custom_minimum_size = Vector2(maxf(120.0, w - 36.0), 48.0)
+				(b as Button).add_theme_font_size_override("font_size", mini(fs, 22))

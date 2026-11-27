@@ -56,9 +56,12 @@ func _fit() -> void :
 	var vp: = get_viewport_rect().size
 	if _title == null or vp.x <= 0.0:
 		return
-	var narrow: = vp.x < 500.0
-	_title.add_theme_font_size_override("font_size", 28 if narrow else 44)
-	_kicker.add_theme_font_size_override("font_size", 12 if narrow else 14)
+	var w: = PortraitFit.story_width(vp)
+	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_title.offset_left = -w * 0.5
+	_title.offset_right = w * 0.5
+	_title.add_theme_font_size_override("font_size", PortraitFit.story_px(vp))
+	_kicker.add_theme_font_size_override("font_size", 14 if vp.x < 700.0 else 16)
 
 
 func _label(text: String, size: int, color: Color) -> Label:

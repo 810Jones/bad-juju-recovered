@@ -7,6 +7,28 @@ static func max_panel(sz: Vector2) -> float:
 	return minf(360.0, maxf(160.0, sz.x - 32.0))
 
 
+# Body copy for full-screen cards. About 32 px on a 412-wide phone, never scaled by device pixels.
+static func story_px(sz: Vector2) -> int:
+	if sz.x < 2.0:
+		return 30
+	if minf(sz.x, sz.y) < 520.0 or sz.x < 1100.0:
+		return int(clampf(round(sz.x * 32.0 / 412.0), 28.0, 34.0))
+	return int(clampf(round(sz.x * 22.0 / 1280.0), 20.0, 26.0))
+
+
+static func story_width(sz: Vector2) -> float:
+	return minf(640.0, maxf(200.0, sz.x - 48.0))
+
+
+static func fit_wrapped(label: Label, sz: Vector2, width: float) -> void:
+	if label == null:
+		return
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.clip_text = false
+	label.custom_minimum_size = Vector2(width, 0)
+	label.add_theme_font_size_override("font_size", story_px(sz))
+
+
 static func apply(ui: Node, sz: Vector2) -> void:
 	if sz.x < 2.0 or sz.y < 2.0:
 		return
@@ -17,16 +39,21 @@ static func apply(ui: Node, sz: Vector2) -> void:
 
 
 static func fit_loading(ui: Node, sz: Vector2) -> void:
-	var w: = max_panel(sz)
+	var w: = story_width(sz)
 	var box: Control = ui.get("loading_box")
 	var tip: Label = ui.get("loading_tip")
 	var bar: Control = ui.get("loading_bar")
 	if tip:
-		tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		tip.custom_minimum_size = Vector2(w, 0)
-		var dpr := DisplayServer.screen_get_scale()
-		tip.add_theme_font_size_override("font_size", int(28.0 * maxf(1.0, dpr)))
+		fit_wrapped(tip, sz, w)
+	var place: Label = ui.get("loading_place")
+	if place:
+		place.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		fit_wrapped(place, sz, w)
+	var inside: Label = ui.get("loading_place_inside")
+	if inside:
+		inside.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		fit_wrapped(inside, sz, w)
 	if bar:
 		bar.custom_minimum_size = Vector2(w, 8)
 	if box:
