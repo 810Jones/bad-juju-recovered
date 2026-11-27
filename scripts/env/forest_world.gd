@@ -13,7 +13,7 @@ static var _trail: PackedVector2Array = PackedVector2Array()
 
 
 static func height(x: float, z: float) -> float:
-	var n := sin(x * 0.045) * cos(z * 0.04) * 1.7 + sin(x * 0.12 + 1.7) * sin(z * 0.09) * 0.8
+	var n := sin(x * 0.031) * cos(z * 0.028) * 2.8 + sin(x * 0.08 + 1.3) * sin(z * 0.07) * 1.5
 	var camp_d := Vector2(x, z).distance_to(Vector2(CAMP.x, CAMP.z))
 	if camp_d < CAMP_R + 4.0:
 		n *= smoothstep(CAMP_R, CAMP_R + 4.0, camp_d)
@@ -36,10 +36,10 @@ static func zone_weights(x: float, z: float) -> Dictionary:
 
 static func floor_color(x: float, z: float) -> Color:
 	var w := zone_weights(x, z)
-	var c := Color(0.16, 0.28, 0.13) * float(w.normal)
-	c += Color(0.07, 0.16, 0.09) * float(w.overgrown)
-	c += Color(0.34, 0.26, 0.14) * float(w.near_barren)
-	c += Color(0.36, 0.35, 0.32) * float(w.barren)
+	var c := Color(0.72, 0.82, 0.55) * float(w.normal)
+	c += Color(0.42, 0.62, 0.38) * float(w.overgrown)
+	c += Color(0.62, 0.5, 0.32) * float(w.near_barren)
+	c += Color(0.48, 0.44, 0.38) * float(w.barren)
 	return c
 
 
@@ -92,6 +92,7 @@ static func _ground(root: Node3D) -> void:
 				for idx in pair:
 					var p: Vector3 = grid[idx]
 					st.set_color(floor_color(p.x, p.z))
+					st.set_uv(Vector2(p.x, p.z) * 0.07)
 					st.add_vertex(p)
 	st.generate_normals()
 	var mesh := st.commit()
@@ -113,8 +114,10 @@ static func _ground(root: Node3D) -> void:
 
 static func _ground_mat() -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = load("res://assets/env/textures/forest_floor.jpg")
 	mat.vertex_color_use_as_albedo = true
 	mat.roughness = 1.0
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return mat
 
 
@@ -184,6 +187,15 @@ static func _bake_trail() -> PackedVector2Array:
 	return pts
 
 
+static func _near_view(x: float, z: float) -> bool:
+	var q := Vector2(x, z)
+	if q.distance_to(Vector2(-320, -95)) < 16.0:
+		return true
+	if q.distance_to(Vector2(-135, -25)) < 16.0:
+		return true
+	return false
+
+
 static func trail_dist(x: float, z: float) -> float:
 	if _trail.is_empty():
 		_trail = _bake_trail()
@@ -226,19 +238,14 @@ static func _box(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> v
 
 
 static func _landmarks(root: Node3D) -> void:
-	var fir := EnvPBR.tree("fir_a", "fir")
-	var dead := _load_mesh("res://assets/env/pbr/dead_tree_trunk_02/model.glb")
-	var rock := _load_mesh("res://assets/cc0/models/rock_07/rock_07_1k.gltf")
-	var moss_rock := _load_mesh("res://assets/cc0/models/rock_moss_set_01/rock_moss_set_01_1k.gltf")
+	var fir := EnvPBR.tree("island_02", "island")
+	var dead := _paint(_load_mesh("res://assets/env/pbr/dead_tree_trunk_02/model.glb"), "res://assets/env/trees/fir_bark_diff.jpg", Color(0.28, 0.24, 0.2))
+	var moss_rock := _tint(_load_mesh("res://assets/env/rocks_mossy/mossy_rock_01.glb"), Color(0.55, 0.72, 0.42))
 	# Big dead tree where the trail has already faded, still short of the school.
 	var dead_at := CAMP.lerp(SCHOOL, 0.62) + Vector3(-18, 0, 6)
 	dead_at.y = height(dead_at.x, dead_at.z)
 	if dead:
 		_one(root, dead, dead_at, 16.0, 1.8, 0.4, false)
-	var rock_at := CAMP.lerp(SCHOOL, 0.74) + Vector3(14, 0, -4)
-	rock_at.y = height(rock_at.x, rock_at.z)
-	if rock:
-		_one(root, rock, rock_at, 3.2, 1.4, 0.2, false)
 	if moss_rock:
 		var m_at := CAMP.lerp(SCHOOL, 0.8) + Vector3(-8, 0, 10)
 		m_at.y = height(m_at.x, m_at.z)
@@ -269,27 +276,33 @@ static func _pool(root: Node3D, at: Vector3, radius: float) -> void:
 
 
 static func _plants(root: Node3D) -> void:
-	var firs := [EnvPBR.tree("fir_a", "fir"), EnvPBR.tree("fir_b", "fir"), EnvPBR.tree("fir_c", "fir")]
-	var stump := _load_mesh("res://assets/env/pbr/tree_stump_01/model.glb")
-	var dead := _load_mesh("res://assets/env/pbr/dead_tree_trunk_02/model.glb")
+	var whole := EnvPBR.tree("island_02", "island")
+	var bark := _surface(whole, 0)
+	var leaf := _surface(whole, 1)
+	var sap_mesh := EnvPBR.tree("fir_c", "fir")
+	var stump := _paint(_load_mesh("res://assets/env/pbr/tree_stump_01/model.glb"), "res://assets/env/trees/fir_bark_diff.jpg", Color(0.3, 0.26, 0.22))
+	var dead := _paint(_load_mesh("res://assets/env/pbr/dead_tree_trunk_02/model.glb"), "res://assets/env/trees/fir_bark_diff.jpg", Color(0.26, 0.22, 0.18))
+	var moss := _tint(_load_mesh("res://assets/env/rocks_mossy/mossy_rock_02.glb"), Color(0.5, 0.7, 0.4))
 	var roots := [
 		_load_mesh("res://assets/cc0/models/root_cluster_02/root_cluster_02_1k.gltf"),
 		_load_mesh("res://assets/cc0/models/single_root/single_root_1k.gltf"),
 	]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 250180
-	var buckets: Array = [[], [], []]
+	var trunks: Array[Transform3D] = []
+	var crowns: Array[Transform3D] = []
 	var smalls: Array[Transform3D] = []
 	var logs: Array[Transform3D] = []
 	var stumps: Array[Transform3D] = []
+	var rocks: Array[Transform3D] = []
 	var root_xf: Array = [[], []]
 	var count := 0
 	var x := REGION.position.x + 4.0
 	while x < REGION.end.x - 4.0:
 		var z := REGION.position.y + 4.0
 		while z < REGION.end.y - 4.0:
-			var px := x + rng.randf_range(-2.0, 2.0)
-			var pz := z + rng.randf_range(-2.0, 2.0)
+			var px := x + rng.randf_range(-1.6, 1.6)
+			var pz := z + rng.randf_range(-1.6, 1.6)
 			if not REGION.has_point(Vector2(px, pz)):
 				z += STEP
 				continue
@@ -297,39 +310,97 @@ static func _plants(root: Node3D) -> void:
 			var camp_d := Vector2(px, pz).distance_to(Vector2(CAMP.x, CAMP.z))
 			var school_d := Vector2(px, pz).distance_to(Vector2(SCHOOL.x, SCHOOL.z))
 			var td := trail_dist(px, pz)
-			var blocked := camp_d < CAMP_R or school_d < 12.0 or td < 2.6
-			var thin := td < 9.0 and rng.randf() < 0.72
-			var skip := bool(w.barren > 0.55 and rng.randf() < 0.5)
-			skip = skip or (float(w.near_barren) > 0.5 and rng.randf() < 0.28)
-			if not blocked and not thin and not skip:
-				var which := 0 if rng.randf() > 0.34 else (1 if rng.randf() > 0.5 else 2)
-				if firs[which]:
-					var h := rng.randf_range(18.0, 30.0) if w.barren < 0.4 else rng.randf_range(15.0, 22.0)
-					var wide := rng.randf_range(1.6, 2.2)
-					buckets[which].append(_xf(firs[which], px, pz, h, wide, rng.randf() * TAU, false))
+			var lane := camp_d < 18.0 or school_d < 16.0 or td < 14.0 or _near_view(px, pz)
+			var barren := float(w.barren) > 0.45
+			if barren and not lane:
+				if dead and rng.randf() < 0.62:
+					logs.append(_xf(dead, px, pz, rng.randf_range(6.0, 12.0), 1.3, rng.randf() * TAU, true))
+				elif stump and rng.randf() < 0.75:
+					stumps.append(_xf(stump, px, pz, rng.randf_range(0.8, 1.6), 1.4, rng.randf() * TAU, false))
+				if bark and rng.randf() < 0.1:
+					var yaw := rng.randf() * TAU
+					var pair := _pine(bark, leaf, px, pz, rng.randf_range(16.0, 22.0), rng.randf_range(1.2, 1.45), yaw)
+					trunks.append(pair[0])
+					crowns.append(pair[1])
 					count += 1
-				if w.normal + w.overgrown > 0.45 and rng.randf() < 0.35 and firs[2]:
-					smalls.append(_xf(firs[2], px + rng.randf_range(-2, 2), pz + rng.randf_range(-2, 2), rng.randf_range(2.6, 4.8), 1.35, rng.randf() * TAU, false))
-				if w.barren + w.near_barren > 0.4 and dead and rng.randf() < 0.18:
-					logs.append(_xf(dead, px, pz, rng.randf_range(7.0, 13.0), 1.5, rng.randf() * TAU, true))
-				if w.barren > 0.45 and stump and rng.randf() < 0.16:
-					stumps.append(_xf(stump, px, pz, rng.randf_range(1.2, 2.2), 1.6, rng.randf() * TAU, false))
-				if w.overgrown > 0.4 and rng.randf() < 0.4:
+			elif not lane:
+				if bark:
+					var yaw2 := rng.randf() * TAU
+					var pair2 := _pine(bark, leaf, px, pz, rng.randf_range(18.0, 28.0), rng.randf_range(1.15, 1.4), yaw2)
+					trunks.append(pair2[0])
+					crowns.append(pair2[1])
+					count += 1
+				if float(w.normal) + float(w.overgrown) > 0.4 and sap_mesh and rng.randf() < 0.45 and td > 4.0:
+					smalls.append(_xf(sap_mesh, px + rng.randf_range(-2.2, 2.2), pz + rng.randf_range(-2.2, 2.2), rng.randf_range(0.55, 1.25), 1.05, rng.randf() * TAU, false))
+				if float(w.overgrown) > 0.35 and moss and rng.randf() < 0.28:
+					rocks.append(_xf(moss, px + rng.randf_range(-1.5, 1.5), pz + rng.randf_range(-1.5, 1.5), rng.randf_range(0.6, 1.5), 1.2, rng.randf() * TAU, false))
+				if float(w.overgrown) > 0.35 and rng.randf() < 0.35:
 					var ri := rng.randi() % 2
 					if roots[ri]:
-						root_xf[ri].append(_xf(roots[ri], px, pz, rng.randf_range(1.6, 3.4), 1.4, rng.randf() * TAU, false))
+						root_xf[ri].append(_xf(roots[ri], px, pz, rng.randf_range(1.2, 2.6), 1.2, rng.randf() * TAU, false))
 			z += STEP
 		x += STEP
-	for i in 3:
-		_multi(root, "Firs%d" % i, firs[i], buckets[i], 180.0)
-	_multi(root, "Saplings", firs[2], smalls, 70.0)
-	_multi(root, "Logs", dead, logs, 120.0)
+	_multi(root, "Trunks", bark, trunks, 400.0)
+	_multi(root, "Crowns", leaf, crowns, 400.0)
+	_multi(root, "Saplings", sap_mesh, smalls, 50.0)
+	_multi(root, "Logs", dead, logs, 140.0)
 	_multi(root, "Stumps", stump, stumps, 80.0)
-	_multi(root, "RootsA", roots[0], root_xf[0], 60.0)
-	_multi(root, "RootsB", roots[1], root_xf[1], 60.0)
+	_multi(root, "MossRocks", moss, rocks, 70.0)
+	_multi(root, "RootsA", roots[0], root_xf[0], 50.0)
+	_multi(root, "RootsB", roots[1], root_xf[1], 50.0)
 	root.set_meta("tree_count", count)
-	print("forest trees %d" % count)
+	print("forest trees %d logs %d stumps %d saplings %d" % [count, logs.size(), stumps.size(), smalls.size()])
 	root.set_meta("trees", [])
+
+
+static func _surface(mesh: Mesh, index: int) -> Mesh:
+	if mesh == null or index >= mesh.get_surface_count():
+		return mesh
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(index))
+	var mat := mesh.surface_get_material(index)
+	if mat:
+		am.surface_set_material(0, mat)
+	return am
+
+
+static func _paint(mesh: Mesh, tex_path: String, tint: Color) -> Mesh:
+	if mesh == null:
+		return null
+	var out := mesh.duplicate()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = load(tex_path)
+	mat.albedo_color = tint
+	mat.roughness = 0.92
+	for i in out.get_surface_count():
+		out.surface_set_material(i, mat)
+	return out
+
+
+static func _tint(mesh: Mesh, tint: Color) -> Mesh:
+	if mesh == null:
+		return null
+	var out := mesh.duplicate()
+	for i in out.get_surface_count():
+		var base: Material = out.surface_get_material(i)
+		var mat := StandardMaterial3D.new()
+		if base is StandardMaterial3D:
+			mat = (base as StandardMaterial3D).duplicate()
+		mat.albedo_color = tint
+		out.surface_set_material(i, mat)
+	return out
+
+
+static func _pine(bark: Mesh, leaf: Mesh, x: float, z: float, tall: float, wide: float, yaw: float) -> Array:
+	var s := tall / 3.49
+	var trunk_b := Basis(Vector3.UP, yaw).scaled(Vector3(s * wide, s, s * wide))
+	var leaf_b := Basis(Vector3.UP, yaw).scaled(Vector3(s * 0.9, s, s * 0.9))
+	var ab := bark.get_aabb()
+	var bottom := 9999.0
+	for c in [ab.position, ab.position + Vector3(0, ab.size.y, 0), ab.position + ab.size]:
+		bottom = minf(bottom, (trunk_b * c).y)
+	var origin := Vector3(x, height(x, z) - bottom, z)
+	return [Transform3D(trunk_b, origin), Transform3D(leaf_b, origin)]
 
 
 static func _xf(mesh: Mesh, x: float, z: float, tall: float, wide: float, yaw: float, fallen: bool) -> Transform3D:

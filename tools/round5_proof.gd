@@ -2,6 +2,8 @@ extends SceneTree
 
 const Forest = preload("res://scripts/env/forest_world.gd")
 
+var env: Environment
+
 
 func _init() -> void:
 	call_deferred("_go")
@@ -17,7 +19,7 @@ func _go() -> void:
 	root.add_child(host)
 	var forest := Forest.build(null)
 	host.add_child(forest)
-	var env := Environment.new()
+	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.62, 0.66, 0.58)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -40,18 +42,22 @@ func _go() -> void:
 	cam.current = true
 	forest.add_child(cam)
 	await _frames(3)
-	await _eye(host, cam, Forest.CAMP + Vector3(0, 0, 6), Forest.CAMP + Vector3(0, 0, 40), dir + "/zone_normal.png")
-	await _eye(host, cam, Vector3(-330, 0, -80), Vector3(-300, 0, -70), dir + "/zone_overgrown.png")
-	await _eye(host, cam, Vector3(-145, 0, -40), Vector3(-175, 0, -30), dir + "/zone_barren.png")
+	await _eye(host, cam, Forest.CAMP, Forest.CAMP + Vector3(0, 0, 36), dir + "/zone_normal.png", true)
+	await _eye(host, cam, Vector3(-320, 0, -95), Vector3(-300, 0, -70), dir + "/zone_overgrown.png", true)
+	await _eye(host, cam, Vector3(-135, 0, -25), Vector3(-165, 0, -10), dir + "/zone_barren.png", true)
 	var trail: PackedVector2Array = Forest._trail
 	var a: Vector2 = trail[8]
 	var b: Vector2 = trail[18]
-	await _eye(host, cam, Vector3(a.x, 0, a.y), Vector3(b.x, 0, b.y), dir + "/trail_toward_school.png")
+	await _eye(host, cam, Vector3(a.x, 0, a.y), Vector3(b.x, 0, b.y), dir + "/trail_toward_school.png", true)
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam.size = 190
+	cam.size = 200
 	var c := Forest.REGION.get_center()
-	cam.position = Vector3(c.x, 90, c.y)
+	cam.position = Vector3(c.x, 140, c.y)
 	cam.rotation_degrees = Vector3(-90, 0, 0)
+	env.fog_enabled = false
+	var crowns := forest.get_node_or_null("Crowns")
+	if crowns:
+		crowns.visible = false
 	host.size = Vector2i(1000, 720)
 	await _frames(3)
 	_save(host, dir + "/forest_topdown.png")
@@ -61,12 +67,16 @@ func _go() -> void:
 	quit()
 
 
-func _eye(host: SubViewport, cam: Camera3D, at: Vector3, look: Vector3, path: String) -> void:
+func _eye(host: SubViewport, cam: Camera3D, at: Vector3, look: Vector3, path: String, use_fog: bool) -> void:
 	cam.projection = Camera3D.PROJECTION_PERSPECTIVE
 	var y := Forest.height(at.x, at.z) + 1.7
-	var ly := Forest.height(look.x, look.z) + 1.4
+	var ly := Forest.height(look.x, look.z) + 3.2
 	cam.position = Vector3(at.x, y, at.z)
 	cam.look_at(Vector3(look.x, ly, look.z))
+	var fog: Dictionary = Forest.fog_for(at.x, at.z)
+	env.fog_enabled = use_fog
+	env.fog_light_color = fog.color
+	env.fog_density = float(fog.density)
 	host.size = Vector2i(1280, 720)
 	await _frames(3)
 	_save(host, path)
