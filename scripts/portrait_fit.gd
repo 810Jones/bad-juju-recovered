@@ -25,7 +25,8 @@ static func fit_loading(ui: Node, sz: Vector2) -> void:
 		tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tip.custom_minimum_size = Vector2(w, 0)
-		tip.add_theme_font_size_override("font_size", 22)
+		var dpr := DisplayServer.screen_get_scale()
+		tip.add_theme_font_size_override("font_size", int(28.0 * maxf(1.0, dpr)))
 	if bar:
 		bar.custom_minimum_size = Vector2(w, 8)
 	if box:

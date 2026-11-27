@@ -1,5 +1,7 @@
 extends Node3D
 
+const _Forest = preload("res://scripts/env/forest_world.gd")
+
 
 signal player_downed(who, cause)
 signal player_revived(who, by_whom)
@@ -924,10 +926,51 @@ func _start_omj_intro(resumed: bool) -> void :
 
 
 
+func _find_skeleton(n: Node) -> Skeleton3D:
+	if n is Skeleton3D:
+		return n
+	for c in n.get_children():
+		var found := _find_skeleton(c)
+		if found:
+			return found
+	return null
+
+
 func _on_watch_given() -> void :
+	_attach_wrist_watch()
 	ui.show_screen("play")
 	_update_hud()
 	_save_run()
+
+
+func _attach_wrist_watch() -> void :
+	if player == null:
+		return
+	var sk := _find_skeleton(player)
+	if sk == null or sk.get_node_or_null("WristWatch") != null:
+		return
+	var bone := "RightHand"
+	if sk.find_bone(bone) < 0:
+		for candidate in ["mixamorig:RightHand", "mixamorig_RightHand"]:
+			if sk.find_bone(candidate) >= 0:
+				bone = candidate
+				break
+	var att := BoneAttachment3D.new()
+	att.name = "WristWatch"
+	att.bone_name = bone
+	sk.add_child(att)
+	var watch := Node3D.new()
+	var case_mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.02
+	cm.bottom_radius = 0.021
+	cm.height = 0.01
+	case_mi.mesh = cm
+	case_mi.rotation_degrees = Vector3(90, 0, 0)
+	watch.add_child(case_mi)
+	watch.position = Vector3(0.0, 0.06, 0.02)
+	watch.scale = Vector3(0.55, 0.55, 0.55)
+	att.add_child(watch)
 
 
 
@@ -1517,7 +1560,9 @@ func _on_start() -> void :
 	player.apply_look(profile.look)
 	_new_run()
 	player.position = _woods_spawn()
-
+	player.position.y = _Forest.height(player.position.x, player.position.z)
+	if StoryState.has_watch(run):
+		_attach_wrist_watch()
 	player.rotation = Vector3(0, - PI / 4, 0)
 	cycle.start_day()
 
@@ -3970,6 +4015,9 @@ func _load_run() -> bool:
 	player.position = Vector3(d.player[0], 0, d.player[1])
 	if not bool(run.get("school_passed", false)) and not _in_forest(player.position):
 		player.position = _woods_spawn()
+	player.position.y = _Forest.height(player.position.x, player.position.z)
+	if StoryState.has_watch(run):
+		_attach_wrist_watch()
 	player.rotation = Vector3(0, PI / 2, 0)
 	cycle.phase = run.phase
 	Season.apply(run)
@@ -4809,6 +4857,7 @@ func _update_markers() -> void :
 		ms.append({"pos": Vector3(run.bag.pos[0], 0, run.bag.pos[1]), "color": Color("7fd0ff")})
 	if profile.warehouse_known:
 		ms.append({"pos": MapLayout.WAREHOUSE, "color": Color("c9a0ff")})
+	ms.append({"pos": _Forest.SCHOOL, "color": Color("ffd27a")})
 	ui.minimap.markers = ms
 
 

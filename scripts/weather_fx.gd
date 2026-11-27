@@ -223,6 +223,17 @@ func _aim_menu_sun() -> void :
 	sun.global_transform = Transform3D(Basis.looking_at(d, Vector3.UP), sun.global_position)
 
 
+func _apply_forest_sky() -> void :
+	var forest: Node = game.world.get_node_or_null("DeepForest") if game.world else null
+	if forest == null or not forest.has_method("apply"):
+		return
+	var p: Vector3 = game.player.position
+	var night := 0.0
+	if game.cycle:
+		night = 1.0 if str(game.cycle.phase) == "night" else 0.15
+	forest.apply(env, sun, p.x, p.z, night)
+
+
 func restore_flat_sky() -> void :
 	if _menu_sky_tw and _menu_sky_tw.is_valid():
 		_menu_sky_tw.kill()
@@ -233,7 +244,9 @@ func restore_flat_sky() -> void :
 
 
 func update(delta: float) -> void :
-	if game.mode != "menu" and env.background_mode == Environment.BG_SKY:
+	if game.mode == "play" and game.player:
+		_apply_forest_sky()
+	elif game.mode != "menu" and env.background_mode == Environment.BG_SKY:
 		restore_flat_sky()
 	if game.mode == "play" and not game.run.is_empty():
 		_sync_season()

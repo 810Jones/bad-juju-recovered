@@ -82,7 +82,16 @@ func _apply() -> void :
 	win.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	if win.size.x < 2 or win.size.y < 2:
 		return
-	var want: = Vector2i(win.size)
+	var px := Vector2(win.size)
+	var dpr := DisplayServer.screen_get_scale()
+	if dpr < 1.05:
+		dpr = 1.0
+	var css := px / dpr
+	var want := Vector2i(px)
+	# A phone framebuffer is CSS pixels times the device pixel ratio. Lay the UI out in CSS pixels
+	# so the loading screen stays large after the canvas resizes.
+	if dpr > 1.2 and css.x >= 280.0 and css.x <= 1400.0 and px.x > css.x * 1.35:
+		want = Vector2i(maxi(2, int(css.x)), maxi(2, int(css.y)))
 	if want == win.content_scale_size and applied_size == want:
 		return
 	applied_size = want

@@ -137,6 +137,10 @@ static func _keepouts() -> Array:
 
 
 static func build_forest(world: World) -> Node3D:
+	return preload("res://scripts/env/forest_world.gd").build(world)
+
+
+static func _build_forest_unused(world: World) -> Node3D:
 	var root: = Node3D.new()
 	root.name = "DeepForest"
 	var pts: = forest_points(world)

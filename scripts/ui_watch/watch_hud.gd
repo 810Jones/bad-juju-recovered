@@ -30,6 +30,7 @@ var _hint_last: = ""
 var _hint_t: = 0.0
 var _weapon: Label
 var _party: Label
+var _clock: Label
 var _eat: Button
 var _heal: Button
 var _bag: Button
@@ -65,6 +66,10 @@ func setup(p_ui: Node, p_main: Node) -> void :
 	_weapon.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_weapon.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	add_child(_weapon)
+	_clock = _label(18, C_GLOW, true)
+	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_clock.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	add_child(_clock)
 	_party = _label(14, C_TEXT, false)
 	_party.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_party.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -283,6 +288,11 @@ func _layout() -> void :
 	var mm: Control = ui.minimap
 	if mm:
 		place_name_under_map(sz)
+	if _clock:
+		_clock.offset_right = -128.0
+		_clock.offset_left = _clock.offset_right - 150.0
+		_clock.offset_top = 18.0
+		_clock.add_theme_font_size_override("font_size", 18 if _phone else 22)
 	if portrait:
 		_weapon.visible = false
 	else:
@@ -324,6 +334,8 @@ func _update_text(delta: float) -> void :
 		sub = str(_d.get("clock", ""))
 	_obj_title.text = title.to_upper()
 	_obj_sub.text = sub
+	if _clock:
+		_clock.text = str(_d.get("clock", ""))
 	var hint: = str(_d.get("hint", ""))
 	if hint != _hint_last:
 		_hint_last = hint

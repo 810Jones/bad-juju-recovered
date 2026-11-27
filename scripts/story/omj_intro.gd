@@ -448,11 +448,11 @@ func _place_watch() -> void :
 		var dst: Transform3D = main.camera.global_transform * wrist
 		_watch.global_transform = _watch_from.interpolate_with(dst, k)
 		if _watch_t >= 0.6:
-			_watch_on = "wrist"
-			_watch.get_parent().remove_child(_watch)
-			main.camera.add_child(_watch)
-	if _watch_on == "wrist":
-		_watch.transform = wrist
+			_watch_on = "done"
+			_watch.queue_free()
+			_watch = null
+			if main.has_method("_attach_wrist_watch"):
+				main._attach_wrist_watch()
 
 
 func _tick_watch(delta: float) -> void :

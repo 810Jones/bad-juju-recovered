@@ -257,6 +257,8 @@ static func build(world: Node3D, low: bool) -> Dictionary:
 	var region: = Rect2(-436, -196, 412, 250)
 	var taken: Array = []
 	for L in lists:
+		if str(L[0]) == "conifer" or str(L[0]) == "white_birch":
+			continue
 		var d: = _bake(str(L[0]))
 		if d.is_empty():
 			continue

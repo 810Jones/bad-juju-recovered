@@ -1357,11 +1357,19 @@ func _seal_forest(close_south: bool) -> void:
 	_seal_span(root, "West", Vector3(r.position.x, 2.0, r.get_center().y), Vector3(1.2, 4.0, r.size.y + 2.0))
 	_seal_span(root, "East", Vector3(r.end.x, 2.0, r.get_center().y), Vector3(1.2, 4.0, r.size.y + 2.0))
 	_seal_span(root, "North", Vector3(r.get_center().x, 2.0, r.position.y), Vector3(r.size.x + 2.0, 4.0, 1.2))
-	if close_south:
+	_seal_south(root, r, close_south)
+
+
+func _seal_south(root: Node3D, r: Rect2, closed: bool) -> void:
+	if closed:
 		_seal_span(root, "South", Vector3(r.get_center().x, 2.0, r.end.y), Vector3(r.size.x + 2.0, 4.0, 1.2))
-	else:
-		_seal_span(root, "SouthWest", Vector3(-394.0, 2.0, r.end.y), Vector3(92.0, 4.0, 1.2))
-		_seal_span(root, "SouthEast", Vector3(-158.0, 2.0, r.end.y), Vector3(276.0, 4.0, 1.2))
+		return
+	var gap := 16.0
+	var mid_x: float = preload("res://scripts/env/forest_world.gd").SCHOOL.x
+	var left_w := (mid_x - gap * 0.5) - r.position.x
+	var right_w := r.end.x - (mid_x + gap * 0.5)
+	_seal_span(root, "SouthWest", Vector3(r.position.x + left_w * 0.5, 2.0, r.end.y), Vector3(left_w, 4.0, 1.2))
+	_seal_span(root, "SouthEast", Vector3(r.end.x - right_w * 0.5, 2.0, r.end.y), Vector3(right_w, 4.0, 1.2))
 
 
 func _seal_span(root: Node3D, span_name: String, at: Vector3, size: Vector3) -> void:
@@ -1392,8 +1400,7 @@ func open_beyond_forest() -> void:
 	var south_wall: = get_node_or_null("ForestSeal/South")
 	if south_wall:
 		south_wall.queue_free()
-		_seal_span(get_node("ForestSeal"), "SouthWest", Vector3(-394.0, 2.0, Expansions.REGIONS["forest"].end.y), Vector3(92.0, 4.0, 1.2))
-		_seal_span(get_node("ForestSeal"), "SouthEast", Vector3(-158.0, 2.0, Expansions.REGIONS["forest"].end.y), Vector3(276.0, 4.0, 1.2))
+		_seal_south(get_node("ForestSeal"), Expansions.REGIONS["forest"], false)
 	await get_tree().process_frame
 	if get_node_or_null("Swamp") == null:
 		await _build_env("swamp")

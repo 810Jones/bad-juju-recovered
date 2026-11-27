@@ -21,7 +21,7 @@ const WORLD: = Rect2(-440, -380, 800, 760)
 const HALF: = 440.0
 const OLD_WORLD: = Rect2(-440, -440, 880, 880)
 const REGIONS: = {
-	"forest": Rect2(-440, -200, 420, 260), 
+	"forest": Rect2(-360, -160, 250, 180), 
 	"village": Rect2(-440, -380, 420, 180), 
 	"swamp": Rect2(-440, 60, 420, 320), 
 	"town": Rect2(-20, -200, 260, 400), 
