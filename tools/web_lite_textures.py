@@ -25,6 +25,10 @@ def imports():
         for f in fns:
             if not f.endswith('.import') or '/ui' in dp:
                 continue
+            # Near zombie textures stay full size. Distant copies are scaled at runtime.
+            rel_dir = dp.replace('\\', '/')
+            if '/chars/custom' in rel_dir:
+                continue
             p = os.path.join(dp, f); t = open(p, encoding='utf-8').read()
             if 'importer="texture"' not in t:
                 continue

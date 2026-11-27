@@ -41,6 +41,8 @@ python3 tools/web_lite_textures.py restore
 ## Load time (`forge/load-time`, do not merge)
 The web preset excludes files nothing loads: `assets/cc0/models/*/textures/` (the glTF files already embed those images), `assets/items/melee/bat.glb` (the bat is built in code), and `assets/env/models/furniture/pillow.glb`. `assets/cc0/web_1k` is a different material set from `assets/cc0/materials`, not a lower-res copy, so the full materials stay. Every `assets/chars/custom/*.glb` is preloaded. The forest menu no longer waits on `world.build_async`, the player, defenses, or the shader warm-up; that work runs when Campaign, continue, or co-op start is pressed, behind the existing loading screen. `bjGameReady()` is unchanged. One web export with `--all` applied produced `index.pck` of 97356280 bytes.
 
+Second pass on the same branch: `player.res` and `zombie.res` are keyframe-optimized and compressed at 120 fps (the glb scenes have no animation player; those libraries are the clips the game plays). Near zombie textures stay full size (`web_lite --all` skips `assets/chars/custom`); past 12 m a copy uses 256px textures. The menu shows first, then town files load on a thread, the town builds, and the full shader warm-up runs. Campaign, Resume, and co-op start stay dimmed with a small progress bar until that finishes. Latest web `index.pck` is 97149112 bytes.
+
 ## Demo deploy (summary, no hosts or secrets)
 The demo site is internal and has no QA gate. Live stays on v1.0.1 and must not be touched without Brandon's yes. A demo deploy works like this:
 1. Build the web export at a commit.

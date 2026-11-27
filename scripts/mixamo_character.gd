@@ -1,5 +1,6 @@
 class_name MixamoCharacter
 extends Node3D
+# Spawns a rigged character, retargets clips onto its skeleton, and plays them.
 
 
 
@@ -16,6 +17,11 @@ const MODELS: = {
 	"survivor_f": preload("res://assets/chars/survivor/survivor_f.glb"), 
 }
 
+
+
+# Past this distance the character uses a 256px copy. The imported textures stay full size up close.
+const FAR_LOD_M: = 12.0
+static var _far_tex: = {}
 
 
 const LAZY_MODELS: = {
@@ -51,9 +57,9 @@ func setup(p_model_key: String, target_height: = 1.8) -> void :
 		skeleton.transform = rest
 	var aabb: = AABB()
 	var first: = true
+	var meshes: Array[MeshInstance3D] = []
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
-
-
+		meshes.append(mi)
 		var xf: Transform3D = mi.transform
 		var p: = mi.get_parent() as Node3D
 		while p != null and p != model:
@@ -62,6 +68,8 @@ func setup(p_model_key: String, target_height: = 1.8) -> void :
 		var a: AABB = xf * mi.get_aabb()
 		aabb = a if first else aabb.merge(a)
 		first = false
+	for mi in meshes:
+		_add_far_lod(mi)
 	height = target_height
 	model.scale = Vector3.ONE * (target_height / maxf(aabb.size.y, 0.01))
 	var rip: AnimationPlayer = model.find_child("AnimationPlayer", true, false)
@@ -78,6 +86,62 @@ func setup(p_model_key: String, target_height: = 1.8) -> void :
 	var built: = AnimLibrary.build(model_key, skeleton)
 	sources = built.sources
 	anim.add_animation_library("", built.lib)
+
+
+func _add_far_lod(src: MeshInstance3D) -> void:
+	if src.mesh == null or src.get_parent() == null:
+		return
+	var far: MeshInstance3D = src.duplicate()
+	far.name = String(src.name) + "Far"
+	src.visibility_range_end = FAR_LOD_M + 2.0
+	src.visibility_range_end_margin = 2.0
+	far.visibility_range_begin = FAR_LOD_M
+	far.visibility_range_begin_margin = 2.0
+	far.visibility_range_end = 0.0
+	src.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	far.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	_apply_far_textures(far)
+	src.get_parent().add_child(far)
+
+
+func _apply_far_textures(mi: MeshInstance3D) -> void:
+	if mi.material_override is BaseMaterial3D:
+		var over: BaseMaterial3D = (mi.material_override as BaseMaterial3D).duplicate()
+		_shrink_mat(over)
+		mi.material_override = over
+	if mi.mesh == null:
+		return
+	for i in mi.mesh.get_surface_count():
+		var mat: Material = mi.mesh.surface_get_material(i)
+		if mat is BaseMaterial3D:
+			var copy: BaseMaterial3D = (mat as BaseMaterial3D).duplicate()
+			_shrink_mat(copy)
+			mi.set_surface_override_material(i, copy)
+
+
+func _shrink_mat(m: BaseMaterial3D) -> void:
+	if m.albedo_texture:
+		m.albedo_texture = _far_texture(m.albedo_texture)
+	if m.normal_enabled and m.normal_texture:
+		m.normal_texture = _far_texture(m.normal_texture)
+	if m.roughness_texture:
+		m.roughness_texture = _far_texture(m.roughness_texture)
+
+
+func _far_texture(tex: Texture2D) -> Texture2D:
+	var key: = tex.resource_path if tex.resource_path != "" else str(tex.get_instance_id())
+	if _far_tex.has(key):
+		return _far_tex[key]
+	var img: = tex.get_image()
+	if img == null:
+		return tex
+	if img.is_compressed():
+		img.decompress()
+	if img.get_width() > 256 or img.get_height() > 256:
+		img.resize(256, 256, Image.INTERPOLATE_LANCZOS)
+	var small: = ImageTexture.create_from_image(img)
+	_far_tex[key] = small
+	return small
 
 
 func play(anim_name: String, speed: = 1.0) -> void :

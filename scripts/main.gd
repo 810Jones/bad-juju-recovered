@@ -50,6 +50,9 @@ var world: World
 # Town geometry, the player body, and defenses stay unbuilt until a run starts so the menu can show first.
 var _campaign_ready: = false
 var _campaign_building: = false
+# Loads, the town build, and the shader warm-up. Gameplay waits on this.
+var _town_ready: = false
+var _town_running: = false
 var loot: LootFlow
 var hiders: HidingZombies
 var cycle: DayNightCycle
@@ -423,19 +426,19 @@ func _ready() -> void :
 	ui.throw_pressed.connect(_throw)
 	weather.build_embers(Vector3(0, -80, 0))
 	embers = weather.embers
-	if _boot_needs_campaign() and not _campaign_ready:
-		await _ensure_campaign()
+	if ui and ui.has_method("set_town_load"):
+		ui.set_town_load(0.0, false)
 	_hide_loading()
 	_on_resize()
 	_enter_menu()
-	if OS.has_feature("web"):
-		var menu_env: Environment = env.duplicate()
-		menu_env.fog_enabled = true
-		var warm_view: = Transform3D(Basis.looking_at(cam_target - cam_pos), cam_pos)
-		world.warm_pipelines_deferred(warm_view, camera.fov, get_viewport(), menu_env)
 	camera.position = cam_pos
 	cam_look = cam_target
 	camera.look_at(cam_look)
+	# Menu is up. Town files, the build, and the full shader warm-up continue behind it.
+	if _boot_needs_campaign():
+		await _prepare_town()
+	else:
+		_prepare_town()
 	if record_path != "":
 		recorder = AudioEffectRecord.new()
 		AudioServer.add_bus_effect(0, recorder)
@@ -541,10 +544,13 @@ func _ensure_campaign() -> void :
 			await get_tree().process_frame
 		return
 	_campaign_building = true
-	for path in GameAudio.paths():
-		ResourceLoader.load_threaded_request(path)
 	seed(1337)
-	await world.build_async( func(step, frac): ui.set_loading(step, frac))
+	await world.build_async( func(step, frac):
+		if mode == "menu" and ui and ui.has_method("set_town_load"):
+			ui.set_town_load(0.65 + frac * 0.2, false)
+		elif ui:
+			ui.set_loading(step, frac)
+	)
 	ContainerPlacer.place(world)
 	env_world = EnvWorld.new()
 	add_child(env_world)
@@ -574,6 +580,8 @@ func _ensure_campaign() -> void :
 	cycle.nightfall.connect(_on_nightfall)
 	cycle.dawn.connect(_on_dawn)
 	add_child(cycle)
+	if mode == "menu":
+		cycle.running = false
 	spawner = NightSpawner.new()
 	spawner.pacing_event.connect(_on_loop_pacing)
 	add_child(spawner)
@@ -581,6 +589,8 @@ func _ensure_campaign() -> void :
 	add_child(player)
 	player.setup()
 	player.apply_look(profile.look)
+	if mode == "menu":
+		player.visible = false
 	await get_tree().process_frame
 	world.radiation_entered.connect( func(b): if b == player: player.in_radiation = true)
 	world.radiation_exited.connect( func(b): if b == player: player.in_radiation = false)
@@ -589,19 +599,94 @@ func _ensure_campaign() -> void :
 		for f in world.fires:
 			audio.add_fire(f.light.position, -2.0 if f.size > 1 else -8.0)
 		embers.position = world.fires[0].light.position + Vector3(0, -0.9, 0)
-	var warm_t: = Time.get_ticks_msec()
-	var warm_from: Vector3 = menu_eye if menu_view_ready else camera.global_position
-	var warm_to: Vector3 = menu_look if menu_view_ready else cam_target
-	var warm_view: = Transform3D(Basis.looking_at(warm_to - warm_from), warm_from)
-	var menu_env: Environment = env.duplicate()
-	menu_env.fog_enabled = true
-	if OS.has_feature("web") or dev_args().has("--quick-warm"):
-		await world.warm_pipelines(warm_view, camera.fov, get_viewport(), menu_env, World.WARM_MENU_FAR, true, World.WARM_MENU_BUDGET_MSEC)
-	else:
-		await world.warm_pipelines(warm_view, camera.fov, get_viewport(), menu_env)
-	print("load: shader warm-up %d ms, ready at %d ms" % [Time.get_ticks_msec() - warm_t, Time.get_ticks_msec()])
 	_campaign_ready = true
 	_campaign_building = false
+
+
+# Threaded town files, then the build, then a full shader warm-up. Buttons stay off until this ends.
+func _prepare_town() -> void:
+	if _town_ready:
+		return
+	if _town_running:
+		while not _town_ready:
+			await get_tree().process_frame
+		return
+	_town_running = true
+	await get_tree().process_frame
+	if ui and ui.has_method("set_town_load"):
+		ui.set_town_load(0.02, false)
+	var paths: PackedStringArray = _town_paths()
+	for path in paths:
+		ResourceLoader.load_threaded_request(path)
+	var total: = maxi(paths.size(), 1)
+	var done: = 0
+	while done < paths.size():
+		done = 0
+		for path in paths:
+			var st: = ResourceLoader.load_threaded_get_status(path)
+			if st != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				done += 1
+		if ui and ui.has_method("set_town_load"):
+			ui.set_town_load(0.05 + 0.6 * float(done) / float(total), false)
+		await get_tree().process_frame
+	if not _campaign_ready:
+		await _ensure_campaign()
+	if ui and ui.has_method("set_town_load"):
+		ui.set_town_load(0.88, false)
+	await _warm_menu_pipelines()
+	_town_ready = true
+	_town_running = false
+	if ui and ui.has_method("set_town_load"):
+		ui.set_town_load(1.0, true)
+
+
+func _town_paths() -> PackedStringArray:
+	var out: = PackedStringArray()
+	for root in ["res://assets/env", "res://assets/cc0", "res://assets/items", "res://assets/audio"]:
+		_collect_res(root, out)
+	for extra in ["res://assets/anim/player.res", "res://assets/anim/zombie.res", "res://assets/anim/boss.res"]:
+		if ResourceLoader.exists(extra):
+			out.append(extra)
+	for path in GameAudio.paths():
+		if ResourceLoader.exists(path):
+			out.append(path)
+	return out
+
+
+func _collect_res(dir: String, out: PackedStringArray) -> void:
+	var da: = DirAccess.open(dir)
+	if da == null:
+		return
+	da.list_dir_begin()
+	var name: = da.get_next()
+	while name != "":
+		if not name.begins_with("."):
+			var path: = dir.path_join(name)
+			if da.current_is_dir():
+				_collect_res(path, out)
+			else:
+				var ext: = name.get_extension().to_lower()
+				if ext in ["glb", "gltf", "png", "jpg", "jpeg", "ogg", "wav", "res", "tres", "tscn", "hdr", "webp"]:
+					out.append(path)
+		name = da.get_next()
+	da.list_dir_end()
+
+
+# Full pipeline warm-up. Runs on the menu and always finishes; gameplay waits for it.
+func _warm_menu_pipelines() -> void:
+	if world == null or camera == null or env == null:
+		return
+	var warm_from: Vector3 = menu_eye if menu_view_ready else camera.global_position
+	var warm_to: Vector3 = menu_look if menu_view_ready else cam_target
+	var dir: Vector3 = warm_to - warm_from
+	if dir.length_squared() < 0.0001:
+		dir = - camera.global_basis.z
+	var warm_view: = Transform3D(Basis.looking_at(dir), warm_from)
+	var menu_env: Environment = env.duplicate()
+	menu_env.fog_enabled = true
+	var warm_t: = Time.get_ticks_msec()
+	await world.warm_pipelines(warm_view, camera.fov, get_viewport(), menu_env)
+	print("load: shader warm-up %d ms, ready at %d ms" % [Time.get_ticks_msec() - warm_t, Time.get_ticks_msec()])
 
 
 func _debug_site_tour(sites: PackedStringArray) -> void :
@@ -737,8 +822,8 @@ func _via_loading(step: String, then: Callable) -> void :
 	mode = "loading"
 	_show_loading()
 	ui.set_loading(step, 0.0)
-	if not _campaign_ready:
-		await _ensure_campaign()
+	if not _town_ready:
+		await _prepare_town()
 	for i in MENU_LOAD_STEPS:
 		ui.set_loading(step, 0.6 * i / float(MENU_LOAD_STEPS - 1))
 		_place_loading_bar()
@@ -5044,8 +5129,8 @@ func _refresh_friends_ui() -> void :
 
 
 func _start_host_at(ip: String) -> void :
-	if not _campaign_ready:
-		await _ensure_campaign()
+	if not _town_ready:
+		await _prepare_town()
 	_use_coop_saves()
 	_apply_identity_to_coop()
 	if coop.start_host(coop_port, ip) != OK:
@@ -5276,8 +5361,8 @@ func _coop_on_join_failed(reason: String) -> void :
 
 
 func _coop_on_welcome(info: Dictionary) -> void :
-	if not _campaign_ready:
-		await _ensure_campaign()
+	if not _town_ready:
+		await _prepare_town()
 	if _menu_pending != "":
 		_send_pending_session_request()
 	elif mode != "play":

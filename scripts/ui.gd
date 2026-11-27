@@ -1,5 +1,6 @@
 class_name GameUI
 extends CanvasLayer
+# Builds the HUD and menus in code, and emits a signal for each button.
 
 signal start_pressed
 signal look_step(field: String, dir: int)
@@ -245,6 +246,7 @@ var rad_rect: ColorRect
 var _toast_tween: Tween
 var menu_panel: Control
 var play_btn: Button
+var town_bar: ProgressBar
 var resume_btn: Button
 var leaderboard_btn: Button
 var leaderboard_box: VBoxContainer
@@ -1844,6 +1846,14 @@ func _build_menu() -> void :
 	main_box.add_child(multiplayer_btn)
 	main_box.add_child(quit_btn)
 	v.add_child(main_box)
+	town_bar = ProgressBar.new()
+	town_bar.name = "TownLoad"
+	town_bar.custom_minimum_size = Vector2(260, 8)
+	town_bar.max_value = 1.0
+	town_bar.value = 0.0
+	town_bar.show_percentage = false
+	town_bar.visible = false
+	v.add_child(town_bar)
 	quick_join_btn = _menu_button("Quick Join", "Play on the live server")
 	quick_join_btn.custom_minimum_size = Vector2(0, 72)
 	(quick_join_btn.get_meta("title") as Label).add_theme_font_size_override("font_size", 24)
@@ -2290,6 +2300,19 @@ func _build_settings() -> void :
 
 
 
+
+
+# Dim Campaign, Resume, and co-op start until the town load and shader warm-up finish.
+func set_town_load(frac: float, ready: bool) -> void:
+	if town_bar:
+		town_bar.visible = not ready
+		town_bar.value = clampf(frac, 0.0, 1.0)
+	var dim: = Color(1, 1, 1, 0.45 if not ready else 1.0)
+	for b in [play_btn, resume_btn, over_btn, host_btn, host_lan_btn, join_btn, quick_join_btn, private_play_btn]:
+		if b == null:
+			continue
+		b.disabled = not ready
+		b.modulate = dim
 
 
 func _on_play_pressed() -> void :
