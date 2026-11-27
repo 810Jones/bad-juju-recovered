@@ -40,6 +40,8 @@ var relax_w: = 0.0
 var talk_mode: = ""
 var talk_w: = 0.0
 var move_speed: = 0.0
+# 0..1. Omj intro raises the right wrist so the survivor looks at the watch.
+var watch_w: = 0.0
 var _talk_last: = "talk"
 var _talk_t: = 0.0
 var _stride: = 0.0
@@ -190,6 +192,12 @@ func _process_modification_with_delta(delta: float) -> void :
 		rpole = rpole.lerp(R * 0.35 - F * 0.8 - U * 0.2, bw * (1.0 - clampf(w, 0.0, 1.0)))
 		lpole = lpole.lerp( - R * 0.35 - F * 0.8 - U * 0.2, bw * (1.0 - clampf(w, 0.0, 1.0)))
 		w = maxf(w, bw)
+	if watch_w > 0.001:
+		var look_at: Vector3 = chest + (R * 0.38 + U * 0.06 + F * 0.7) * L
+		rh = look_at if rh == null else (rh as Vector3).lerp(look_at, watch_w)
+		rpole = U * 0.85 + R * 0.2
+		pitch += 0.32 * watch_w
+		w = maxf(w, watch_w)
 	if mode == "bone" and stance in ["pistol", "rifle"]:
 		rh = null
 		lh = support if action == "" and stance in ["pistol", "rifle"] else null

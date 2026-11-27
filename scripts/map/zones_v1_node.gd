@@ -261,8 +261,16 @@ static func _tube(st: SurfaceTool, a: Vector3, b: Vector3, ra: float, rb: float,
 
 func _dead_trees(world: Node, cap: Dictionary) -> void :
 	dead_points = Z.dead_tree_points(_ok(world))
-	var meshes: = [dead_tree_mesh(0), dead_tree_mesh(1), dead_tree_mesh(2)]
-	var buckets: = [[], [], []]
+	# Leafless trunks only. dead_tree_trunk_02 lies on its side, so it is stood up. trunk-long is already upright.
+	var fallen: Mesh = EnvPBR.model("dead_tree_trunk_02")
+	var meshes: Array = []
+	if fallen:
+		meshes.append(fallen)
+	if meshes.is_empty():
+		meshes = [dead_tree_mesh(0)]
+	var buckets: Array = []
+	for _i in meshes.size():
+		buckets.append([])
 	var body: = StaticBody3D.new()
 	body.name = "DeadTrunks"
 	body.collision_layer = 1
@@ -270,9 +278,12 @@ func _dead_trees(world: Node, cap: Dictionary) -> void :
 	var rng: = RandomNumberGenerator.new()
 	rng.seed = Z.DENSE_SEED + 5
 	for p in dead_points:
-		var i: = rng.randi() % 3
+		var i: = rng.randi() % meshes.size()
 		var s: = p.y
-		buckets[i].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.9, 1.2), s)), Vector3(p.x, -0.1, p.z)))
+		var stand: = Basis(Vector3.FORWARD, PI * 0.5) if fallen else Basis()
+		var height_s: = s * 2.2
+		var b: = Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * height_s) * stand
+		buckets[i].append(Transform3D(b, Vector3(p.x, 0.0, p.z)))
 		var cs: = CollisionShape3D.new()
 		var cyl: = CylinderShape3D.new()
 		cyl.radius = 0.36 * s
@@ -284,7 +295,7 @@ func _dead_trees(world: Node, cap: Dictionary) -> void :
 	var root: = Node3D.new()
 	root.name = "DeadTrees"
 	add_child(root)
-	for i in 3:
+	for i in meshes.size():
 		if not buckets[i].is_empty():
 			_multi(root, meshes[i], buckets[i], "DeadTrees_%d" % i, float(cap.vis_dead))
 	stats["dead_trees"] = dead_points.size()
@@ -525,11 +536,67 @@ func _overgrown(world: Node, cap: Dictionary) -> void :
 		bush = sp
 	if not bushes.is_empty():
 		_multi(self, bush, bushes, "OvergrownBushes", float(cap.vis_small))
+	_tall_grass(cap)
 	stats["vines"] = vines.size()
 	stats["moss"] = moss.size()
 	stats["bushes"] = bushes.size()
 
 
+# field_grass.glb is the tallest grass mesh in the repo (~12 m). Scaled down and packed in the overgrown band.
+func _tall_grass(cap: Dictionary) -> void:
+	var mesh: Mesh = _field_grass_mesh()
+	if mesh == null:
+		return
+	var rng: = RandomNumberGenerator.new()
+	rng.seed = Z.DENSE_SEED + 21
+	var low: bool = float(cap.get("vis_small", 60.0)) < 50.0
+	var step: = 2.4 if low else 1.25
+	var limit: = 900 if low else 2600
+	var xf: Array = []
+	var region: Rect2 = Expansions.REGIONS["forest"]
+	var z: = -18.0
+	while z < 28.0 and xf.size() < limit:
+		var x: = region.position.x + 4.0
+		while x < region.end.x and xf.size() < limit:
+			var px: = x + rng.randf_range(-step * 0.65, step * 0.65)
+			var pz: = z + rng.randf_range(-step * 0.65, step * 0.65)
+			var p: = Vector3(px, 0, pz)
+			if Z.weights(p).overgrown > 0.45 and Z.influence(p) > 0.35 and Vector2(px, pz).distance_to(Z.OMJ_CAMP) > 14.0:
+				var s: = rng.randf_range(0.12, 0.2)
+				var yaw: = rng.randf() * TAU
+				xf.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(s, s * rng.randf_range(0.85, 1.15), s)), p))
+			x += step
+		z += step
+	if xf.is_empty():
+		return
+	var reach: = 26.0 if low else 42.0
+	_multi(self, mesh, xf, "TallGrass", reach)
+	stats["tall_grass"] = xf.size()
+
+
+static func _field_grass_mesh() -> Mesh:
+	var path: = "res://assets/env/3td/field_grass.glb"
+	if not ResourceLoader.exists(path):
+		return null
+	var ps: = load(path) as PackedScene
+	if ps == null:
+		return null
+	var scene: = ps.instantiate()
+	var mesh: Mesh = EnvAssets.bake(scene)
+	scene.free()
+	if mesh == null:
+		return null
+	var tex: Texture2D = load("res://assets/env/3td/tex/field_grass.png")
+	var mat: = StandardMaterial3D.new()
+	mat.albedo_texture = tex
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	mat.alpha_scissor_threshold = 0.35
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.roughness = 0.9
+	mesh = mesh.duplicate()
+	for i in mesh.get_surface_count():
+		mesh.surface_set_material(i, mat)
+	return mesh
 
 
 func _mist(cap: Dictionary) -> void :

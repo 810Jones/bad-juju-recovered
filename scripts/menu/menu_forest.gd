@@ -170,6 +170,7 @@ static func build(root: Node3D, eye: Vector3, fwd: Vector3, right: Vector3, lane
 	stats["yews"] = yews.size()
 	stats.merge(_plant_firs(root, firs, yews, e, low))
 	stats.merge(_build_swamp(root, ce, vd, e, pd, rng, key, low))
+	ScoutDressing.place_campsite(root, camp)
 	root.set_meta("forest_counts", stats)
 	return stats
 

@@ -1,74 +1,101 @@
-// atlas-menu-polish (Brandon pt26u "way more realistic crack"): shattered safety glass over the menu.
-// Polar spider-web fracture around the impact: wobbly radial cracks, broken concentric rings, each
-// shard refracting the scene a little differently, thin bright edges with a dark halo, crushed centre.
-// One screen read, no textures, no per-frame CPU work (only `grow` / `flash` animate for ~0.1 s).
+// Phone-glass break: one impact, a tight shatter cluster, and a few long jagged cracks.
+// The glass between the lines stays clear. Lines are thin and silver, not a spider web.
 shader_type canvas_item;
-render_mode unshaded;
+render_mode unshaded, blend_mix;
 
-uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
-uniform vec2 impact = vec2(0.6, 0.55);   // 0..1 screen
-uniform float aspect = 1.777;            // width / height
-uniform float grow = 1.0;                // 0..1 crack races out
+uniform vec2 impact = vec2(0.62, 0.48);
+uniform float aspect = 0.45;
+uniform float grow = 1.0;
 uniform float flash = 0.0;
 uniform float seed = 4.0;
 
-const float N = 23.0;       // radial cracks
+const float RAYS = 7.0;
 
-float h1(float n) { return fract(sin(n * 127.1 + seed * 311.7) * 43758.5453); }
+float h1(float n) {
+	return fract(sin(n * 127.1 + seed * 311.7) * 43758.5453);
+}
+
+float ray_dist(vec2 p, float r, float a, float kid) {
+	float base = (kid + 0.35) / RAYS * TAU;
+	// One bend partway out, plus a small continuous wobble, so the crack stays one line.
+	float bend = smoothstep(0.2, 0.45, r) * (h1(kid + 4.0) - 0.5) * 0.26;
+	float jag = sin(r * 6.0 + kid * 1.7) * 0.02;
+	float ang = base + bend + jag;
+	float d = abs(atan(sin(a - ang), cos(a - ang))) * r;
+	return d;
+}
 
 void fragment() {
-	vec2 p = (SCREEN_UV - impact) * vec2(aspect, 1.0);   // screen heights
+	vec2 p = (SCREEN_UV - impact) * vec2(aspect, 1.0);
 	float r = length(p);
 	float a = atan(p.y, p.x);
-	float px = SCREEN_PIXEL_SIZE.y;                      // one pixel in screen heights
+	float px = SCREEN_PIXEL_SIZE.y;
 	float g = grow * (2.0 - grow);
-	float reach = 0.5 * g;
-	// Radial cracks: nearly straight with small kinks; each line keeps its own wobble so it never breaks.
-	float u = a / TAU * N;
-	float k0 = floor(u);
-	float d_rad = 1e3;
-	float line_reach = reach;
-	for (int j = 0; j < 2; j++) {
-		float k = k0 + float(j);
-		float kid = mod(k, N);
-		float w = sin(r * 9.0 + kid * 1.9) * 0.10 + sin(r * 26.0 + kid * 3.7) * 0.035 + (h1(kid + 11.0) - 0.5) * 0.5;
-		float lr_k = reach * mix(0.3, 1.0, h1(kid + 3.0));
-		float dk = abs(u - k - w) * (TAU / N) * r;
-		dk = r > lr_k ? 1e3 : dk;
-		if (dk < d_rad) { d_rad = dk; line_reach = lr_k; }
+	float reach = mix(0.15, 1.35, g);
+
+	float best = 1e3;
+	float best_id = 0.0;
+	for (int i = 0; i < 7; i++) {
+		float kid = float(i);
+		float lr = reach * mix(0.78, 1.0, h1(kid + 2.0));
+		float d = ray_dist(p, r, a, kid);
+		if (r > lr) {
+			d = 1e3;
+		}
+		if (d < best) {
+			best = d;
+			best_id = kid;
+		}
 	}
-	float sector = k0;
-	// Concentric fractures, spaced out geometrically, broken (not every sector has every ring).
-	float lr = log(max(r, 1e-4) / 0.028) / log(1.6) + (h1(sector) - 0.5) * 0.55 + sin(a * 3.0 + sector) * 0.08;
-	float ring = floor(lr);
-	float fr = fract(lr);
-	float d_ring = min(fr, 1.0 - fr) * r * 0.47;
-	float ring_on = step(0.0, ring) * step(ring, 4.0) * step(h1(sector * 7.0 + ring * 13.0), 0.72);
-	float zone = 1.0 - smoothstep(reach * 0.92, reach, r);
-	float rad_on = 1.0;
-	// Crack width: thick and chipped near the impact, hairline at the ends.
-	float w_rad = px * mix(2.6, 0.7, clamp(r / max(line_reach, 1e-3), 0.0, 1.0));
-	float w_ring = px * mix(1.8, 0.8, clamp(ring / 4.0, 0.0, 1.0));
-	float d = 1e3;
-	d = mix(d, min(d, d_rad), rad_on);
-	d = mix(d, min(d, d_ring), ring_on * zone);
-	float core = 1.0 - smoothstep(0.0, max(w_rad, w_ring), d);
-	float halo = (1.0 - smoothstep(0.0, max(w_rad, w_ring) * 3.5, d)) * (1.0 - core);
-	// Each shard tilts a little: refraction offset and a brightness step.
-	float cell = sector * 17.0 + clamp(ring, -1.0, 5.0) * 5.0;
-	vec2 off = (vec2(h1(cell), h1(cell + 9.1)) - 0.5) * 0.007 * zone * smoothstep(0.02, 0.06, r);
-	vec3 col = textureLod(screen_tex, SCREEN_UV + off, 0.0).rgb;
-	col *= 1.0 + (h1(cell + 4.4) - 0.5) * 0.22 * zone;
-	// Light catches some shard faces (sheen toward the upper left).
-	float sheen = h1(cell + 2.2) > 0.78 ? 0.08 : 0.0;
-	col += vec3(0.7, 0.8, 0.9) * sheen * zone * clamp(0.5 - p.x - p.y, 0.0, 1.0);
-	col = mix(col, col * 0.45, halo * 0.6 * zone);
-	col = mix(col, vec3(0.93, 0.97, 1.0), core * mix(0.95, 0.55, clamp(r / max(reach, 1e-3), 0.0, 1.0)));
-	// Crushed centre: milky powdered glass with tiny chips.
-	float crush = 1.0 - smoothstep(0.012, 0.05, r);
-	float chip = step(0.6, h1(floor(p.x / (px * 3.0)) * 0.37 + floor(p.y / (px * 3.0)) * 1.13));
-	col = mix(col, vec3(0.86, 0.9, 0.94), crush * (0.45 + 0.3 * chip));
-	col += vec3(1.0) * flash * 0.25 * (1.0 - smoothstep(0.0, 0.2, r));
-	float alpha = clamp(zone * 1.0 + crush, 0.0, 1.0) * step(0.001, grow);
+
+	// A few pixels wide, so the lines stay thin but still read on a phone.
+	float w_line = max(px * 2.1, 0.0032);
+	float radial = 1.0 - smoothstep(0.0, w_line, best);
+
+	// A few short cross cracks, not rings around the whole impact.
+	float cross = 0.0;
+	for (int i = 0; i < 3; i++) {
+		float id = float(i);
+		float along = mix(0.18, 0.62, h1(id + 8.0)) * reach;
+		float side = (h1(id + 4.0) - 0.5) * 0.9;
+		float ang = (id + 0.2) / 3.0 * TAU + side;
+		vec2 origin = vec2(cos(ang), sin(ang)) * along;
+		vec2 dir = vec2(-sin(ang), cos(ang));
+		vec2 rel = p - origin;
+		float t = clamp(dot(rel, dir), -0.02, mix(0.08, 0.22, h1(id + 1.7)));
+		float d = length(rel - dir * t);
+		float ww = px * 1.3;
+		float on = 1.0 - smoothstep(ww * 0.2, ww, d);
+		on *= step(0.04, r);
+		on *= step(r, reach);
+		cross = max(cross, on * (h1(id + 6.0) > 0.28 ? 1.0 : 0.0));
+	}
+
+	// Dense shattered cluster: short irregular cracks, only around the impact.
+	float cluster = 0.0;
+	if (r < 0.06) {
+		for (int k = 0; k < 14; k++) {
+			float kk = float(k);
+			float ang = h1(kk + 2.0) * TAU;
+			float len = mix(0.01, 0.045, h1(kk + 5.0));
+			vec2 dir = vec2(cos(ang), sin(ang));
+			vec2 origin = dir * h1(kk + 9.0) * 0.018;
+			float t = clamp(dot(p - origin, dir), 0.0, len);
+			float cd = length((p - origin) - dir * t);
+			cluster = max(cluster, 1.0 - smoothstep(0.0, 0.0024, cd));
+		}
+	}
+
+	float line = clamp(max(radial, max(cross, cluster)), 0.0, 1.0);
+	float edge = clamp(max(
+		(1.0 - smoothstep(w_line, w_line * 2.2, best)) * (1.0 - radial),
+		cluster * 0.35
+	), 0.0, 1.0);
+	vec3 silver = vec3(0.93, 0.96, 1.0);
+	vec3 shade = vec3(0.55, 0.62, 0.68);
+	vec3 col = mix(shade, silver, line);
+	float alpha = clamp(line * 0.92 + edge * 0.28, 0.0, 1.0);
+	alpha *= step(0.001, grow);
+	col += vec3(1.0) * flash * (1.0 - smoothstep(0.0, 0.12, r));
 	COLOR = vec4(col, alpha);
 }

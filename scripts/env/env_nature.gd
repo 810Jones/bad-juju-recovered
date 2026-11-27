@@ -136,11 +136,8 @@ static func _keepouts() -> Array:
 
 
 
+# Old pine grid, undergrowth, and forest-floor patch. The patch follows the shrunk forest rect.
 static func build_forest(world: World) -> Node3D:
-	return preload("res://scripts/env/forest_world.gd").build(world)
-
-
-static func _build_forest_unused(world: World) -> Node3D:
 	var root: = Node3D.new()
 	root.name = "DeepForest"
 	var pts: = forest_points(world)
@@ -162,7 +159,7 @@ static func _build_forest_unused(world: World) -> Node3D:
 		EnvAssets.multi(root, bush, bushes, "Undergrowth", EnvAssets.NEAR)
 	else:
 		_multi(root, _sphere(0.8, Color("24361f")), bushes, "Undergrowth", false)
-	var belt: = Rect2(-440, -200, MapLayout.SAFE_RECT.position.x + 440, 260)
+	var belt: Rect2 = Expansions.REGIONS["forest"]
 	_tex_patch(root, belt, "forest_floor", 6.0, Color("537c69"), Color("232c1c"), 0.003)
 	root.add_child(EnvForestLoot.build(world, pts))
 	root.set_meta("tree_count", pts.size())

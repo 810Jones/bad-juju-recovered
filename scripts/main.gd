@@ -1,7 +1,5 @@
 extends Node3D
 
-const _Forest = preload("res://scripts/env/forest_world.gd")
-
 
 signal player_downed(who, cause)
 signal player_revived(who, by_whom)
@@ -562,13 +560,9 @@ func _ensure_campaign() -> void :
 	cover_field = DeployableCover.new()
 	cover_field.game = self
 	add_child(cover_field)
-	machine = RadMachine.new()
-	add_child(machine)
-	machine.position = world.get_spawn_point() + MACHINE_AT_BASE
-	machine.setup(self)
-	workbench = WorkbenchStation.new()
-	add_child(workbench)
-	workbench.setup(self)
+	# The generator and the workbench are not in the world. The forest camp is a fire pit.
+	machine = null
+	workbench = null
 	KeyProps.dress(env_world)
 	if debug_bot_days > 0 or debug_tour != "":
 		seed(debug_seed)
@@ -635,7 +629,9 @@ func _prepare_town() -> void:
 		await get_tree().process_frame
 	if not _campaign_ready:
 		await _ensure_campaign()
-	_menu_spawn()
+	# Proof boots skip the menu zombies so the play shot is not stuck spawning them.
+	if OS.get_environment("BJ_PROOF") != "1":
+		_menu_spawn()
 	if ui:
 		ui.set_loading("", 0.86)
 	await _warm_menu_pipelines()
@@ -1560,7 +1556,7 @@ func _on_start() -> void :
 	player.apply_look(profile.look)
 	_new_run()
 	player.position = _woods_spawn()
-	player.position.y = _Forest.height(player.position.x, player.position.z)
+	player.position.y = 0.0
 	if StoryState.has_watch(run):
 		_attach_wrist_watch()
 	player.rotation = Vector3(0, - PI / 4, 0)
@@ -1591,7 +1587,8 @@ func _enter_play() -> void :
 	RadMachine.ensure(run)
 	if env_world:
 		env_world.on_run_ready()
-	machine._rebuild_bolt_ons()
+	if machine:
+		machine._rebuild_bolt_ons()
 	_spawn_roamers()
 	preload("res://scripts/map/forest_path.gd").ensure_play(self)
 	preload("res://scripts/map/tree_colliders.gd").ensure(self)
@@ -1712,7 +1709,7 @@ func _update_survival(delta: float) -> void :
 		depth = minf(depth, 0.25 if burn > 0 else 0.0)
 	var near: = clampf((depth * 45.0 + 30.0) / 30.0, 0.0, 1.0) if depth > 0 else (0.0 if sheltered else _edge_proximity())
 
-	var smoke: = 0.7 if machine.in_smoke else 0.0
+	var smoke: = 0.7 if machine and machine.in_smoke else 0.0
 	audio.set_geiger(maxf(maxf(near, depth), smoke), delta)
 	ui.set_radiation_tint(maxf(near * 0.35 + depth * 0.5, smoke * 0.45))
 	if depth > 0 and not warned_edge:
@@ -1760,7 +1757,7 @@ func _spawn_zombie(type: String) -> void :
 		z.modulate = Color(1.15, 0.85, 0.35)
 	z.position = spawner.pick_point(_outside_pos())
 
-	if cycle.phase == "night" and type != "boss":
+	if machine and cycle.phase == "night" and type != "boss":
 		machine.assign(z)
 		if z.has_meta("hunt_machine"):
 			z.position = machine.spawn_point(get_world_3d().navigation_map)
@@ -1814,7 +1811,7 @@ func _update_zombies(delta: float) -> void :
 			continue
 
 
-		if mode == "play" and not z.dead and absf(pp.y - z.position.y) > 2.5 and not (night and machine.hunting(z)):
+		if mode == "play" and not z.dead and absf(pp.y - z.position.y) > 2.5 and not (night and machine and machine.hunting(z)):
 			continue
 
 		if not night and mode == "play" and not z.dead and z.has_meta("roam"):
@@ -1829,7 +1826,7 @@ func _update_zombies(delta: float) -> void :
 
 		var target: = world.get_gate_point() if warehouse and not z.has_meta("warehouse") else pp
 
-		var on_machine: bool = night and machine.hunting(z) and z.position.distance_to(pp) > 5.0
+		var on_machine: bool = night and machine and machine.hunting(z) and z.position.distance_to(pp) > 5.0
 		if on_machine:
 			target = machine.position
 		if z.type == "spitter":
@@ -3132,7 +3129,8 @@ func _process(delta: float) -> void :
 		defenses.step(delta)
 		if cover_field:
 			cover_field.step(delta)
-		machine.step(delta)
+		if machine:
+			machine.step(delta)
 	if mode == "play":
 		if not coop_client:
 			_update_survival(delta)
@@ -4015,7 +4013,7 @@ func _load_run() -> bool:
 	player.position = Vector3(d.player[0], 0, d.player[1])
 	if not bool(run.get("school_passed", false)) and not _in_forest(player.position):
 		player.position = _woods_spawn()
-	player.position.y = _Forest.height(player.position.x, player.position.z)
+	player.position.y = 0.0
 	if StoryState.has_watch(run):
 		_attach_wrist_watch()
 	player.rotation = Vector3(0, PI / 2, 0)
@@ -4709,7 +4707,7 @@ func _interact_text() -> String:
 		return "Enter warehouse"
 	if warehouse and warehouse.near_exit(player.position):
 		return "Leave warehouse"
-	if warehouse == null and machine.near(player.position):
+	if machine and warehouse == null and machine.near(player.position):
 		return machine.interact_text()
 	if radio_node and player.position.distance_to(radio_node.position) < Radio.PICKUP_RANGE:
 		return "Open radio" if run.radio_found else "Pick up the radio"
@@ -4752,7 +4750,7 @@ func _interact() -> void :
 	if _interact_text().begins_with("Repair barricade"):
 		loot._repair_barricade()
 		return
-	if warehouse == null and machine.near(player.position):
+	if machine and warehouse == null and machine.near(player.position):
 		AnimHooks.machine_used(self, player, machine.interact_text())
 		machine.interact()
 		return
@@ -4857,7 +4855,7 @@ func _update_markers() -> void :
 		ms.append({"pos": Vector3(run.bag.pos[0], 0, run.bag.pos[1]), "color": Color("7fd0ff")})
 	if profile.warehouse_known:
 		ms.append({"pos": MapLayout.WAREHOUSE, "color": Color("c9a0ff")})
-	ms.append({"pos": _Forest.SCHOOL, "color": Color("ffd27a")})
+	ms.append({"pos": Vector3(-322, 0, 22), "color": Color("ffd27a")})
 	ui.minimap.markers = ms
 
 
@@ -5556,7 +5554,8 @@ func _enter_play_as_client() -> void :
 	if cover_field:
 		cover_field.rebuild()
 	RadMachine.ensure(run)
-	machine._rebuild_bolt_ons()
+	if machine:
+		machine._rebuild_bolt_ons()
 	_update_hud()
 
 
@@ -6445,7 +6444,7 @@ func _craft_from_bench(output: String) -> void :
 		coop.send_action("craft", {"id": output})
 		return
 	var who: = _actor() if _actor() else player
-	if who == null:
+	if who == null or workbench == null:
 		return
 	var reason: = BenchHost.craft(run, output, workbench, who.position)
 	if reason != "":

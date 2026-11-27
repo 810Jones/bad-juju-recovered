@@ -24,7 +24,7 @@ const CAMP: = Vector3(-206, 0, 3)
 
 const FIRE: = Vector3(-204, 0, 0)
 
-const MENU_CAMP: = Vector3(-235, 0, -140)
+const MENU_CAMP: = Vector3(-250, 0, -70)
 const CAMP_RADIUS: = 7.0
 
 const ROUTE: Array[Vector3] = [

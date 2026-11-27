@@ -243,12 +243,42 @@ static func _camp_and_big(world: Node3D, root: Node3D, low: bool) -> void :
 	var n: = Node3D.new()
 	n.name = "area_camp_big"
 	root.add_child(n)
-
-	_place(world, n, "stone_fire_pit", Vector3(-262, 0, -78), 0.4, 1.0, "aabb")
-	_place(world, n, "barrel_stove", Vector3(-266, 0, -74), 1.1, 1.0, "aabb")
-	_place(world, n, "portable_generator", Vector3(-258, 0, -82), 0.3, 1.0, "aabb")
+	# Fire-pit camp at the spawn. The generator and workbench are not placed.
+	place_campsite(n, Omj.MENU_CAMP)
 	if not low:
 		_place(world, n, "mountainside", Vector3(-396, 0, -160), 1.2, 1.0, "aabb")
+
+
+# Stone fire pit, log seats, and stools. Uses models already in the repo.
+static func place_campsite(parent: Node3D, at: Vector3) -> void:
+	var pit_at: = at + Vector3(1.7, 0.0, 0.5)
+	_mesh_at(parent, EnvPBR.model("stone_fire_pit"), "FirePit", pit_at, 0.3, 1.45)
+	var log_m: Mesh = EnvAssets.mesh("nature/log")
+	_mesh_at(parent, log_m, "LogSeatA", pit_at + Vector3(1.45, 0.0, 0.1), 1.2, 2.4)
+	_mesh_at(parent, log_m, "LogSeatB", pit_at + Vector3(-0.1, 0.0, 1.35), 0.3, 2.4)
+	_mesh_at(parent, log_m, "LogSeatC", pit_at + Vector3(-1.15, 0.0, -0.55), 2.2, 2.2)
+	var stool: Mesh = EnvPBR.model("folding_wooden_stool")
+	_mesh_at(parent, stool, "StoolA", pit_at + Vector3(0.15, 0.0, -1.55), 0.4, 1.25)
+	_mesh_at(parent, stool, "StoolB", pit_at + Vector3(1.85, 0.0, 1.55), 2.6, 1.25)
+	var light: = OmniLight3D.new()
+	light.name = "CampfireLight"
+	light.light_color = Color("ff8a3a")
+	light.light_energy = 2.2
+	light.omni_range = 8.0
+	light.shadow_enabled = false
+	light.position = pit_at + Vector3(0, 0.7, 0)
+	parent.add_child(light)
+
+
+static func _mesh_at(parent: Node3D, mesh: Mesh, node_name: String, at: Vector3, yaw: float, scale: float) -> void:
+	if mesh == null:
+		return
+	var mi: = MeshInstance3D.new()
+	mi.name = node_name
+	mi.mesh = mesh
+	var lift: = -mesh.get_aabb().position.y * scale
+	mi.transform = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scale), at + Vector3(0, lift, 0))
+	parent.add_child(mi)
 
 
 static func _place(world: Node3D, parent: Node3D, id: String, pos: Vector3, rot_y: float, scale: float, solid: String, snap: bool = true) -> void :

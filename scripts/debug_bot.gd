@@ -164,6 +164,8 @@ func _machine_job(night: bool) -> String:
 
 
 func _tend_machine(night: bool) -> void :
+	if g.get("machine") == null:
+		return
 	var job: = _machine_job(night)
 	var text: String = g.machine.interact_text()
 	if (job == "repair" and text.begins_with("Repair")) or (job == "refuel" and text.begins_with("Refuel")):
@@ -174,6 +176,8 @@ func _tend_machine(night: bool) -> void :
 
 
 func _upgrade_machine() -> void :
+	if g.get("machine") == null:
+		return
 	var best: = ""
 	var best_cost: = INF
 	for b in RadMachine.BRANCHES:

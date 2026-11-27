@@ -219,15 +219,10 @@ func _draw() -> void :
 	var s: = size
 	if s.x < 2.0 or s.y < 2.0:
 		return
-
-	draw_rect(Rect2(Vector2.ZERO, s), GLASS_TINT)
+	# The crack itself is the shader overlay. This flash is only the kick.
 	if _kick_flash > 0.0:
 		var f: = _kick_flash * _kick_flash
-		draw_rect(Rect2(Vector2.ZERO, s), Color(1, 1, 1, 0.22 * f))
-
-		draw_rect(Rect2(Vector2.ZERO, s), Color(0, 0, 0, 0.18 * _kick_flash * (1.0 - f)))
-	if _cracked:
-		_draw_dent(s)
+		draw_rect(Rect2(Vector2.ZERO, s), Color(1, 1, 1, 0.16 * f))
 
 
 

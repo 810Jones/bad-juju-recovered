@@ -21,7 +21,8 @@ const WORLD: = Rect2(-440, -380, 800, 760)
 const HALF: = 440.0
 const OLD_WORLD: = Rect2(-440, -440, 880, 880)
 const REGIONS: = {
-	"forest": Rect2(-360, -160, 250, 180), 
+	# About 250 x 185 m. Camp, the woods spawn, and the ruined school (gate included) all sit inside the seal.
+	"forest": Rect2(-370, -145, 250, 185), 
 	"village": Rect2(-440, -380, 420, 180), 
 	"swamp": Rect2(-440, 60, 420, 320), 
 	"town": Rect2(-20, -200, 260, 400), 

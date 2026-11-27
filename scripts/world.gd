@@ -1365,7 +1365,8 @@ func _seal_south(root: Node3D, r: Rect2, closed: bool) -> void:
 		_seal_span(root, "South", Vector3(r.get_center().x, 2.0, r.end.y), Vector3(r.size.x + 2.0, 4.0, 1.2))
 		return
 	var gap := 16.0
-	var mid_x: float = preload("res://scripts/env/forest_world.gd").SCHOOL.x
+	# Opening lines up with the ruined school so the gate stays reachable once the swamp unlocks.
+	var mid_x: float = -322.0
 	var left_w := (mid_x - gap * 0.5) - r.position.x
 	var right_w := r.end.x - (mid_x + gap * 0.5)
 	_seal_span(root, "SouthWest", Vector3(r.position.x + left_w * 0.5, 2.0, r.end.y), Vector3(left_w, 4.0, 1.2))
