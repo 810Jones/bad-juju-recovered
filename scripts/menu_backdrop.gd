@@ -13,11 +13,9 @@ var _player: AudioStreamPlayer
 
 
 const GROW_SECONDS: = 0.07
-const CRACK_TEX: Texture2D = preload("res://assets/ui/cracked_glass.png")
 var _grow: = 1.0
-var _crack_rect: TextureRect
-var _spin: = 0.0
-var _nudge: = Vector2.ZERO
+var _crack_rect: ColorRect
+var _crack_mat: ShaderMaterial
 
 
 func _ready() -> void :
@@ -27,13 +25,14 @@ func _ready() -> void :
 	_player.volume_db = 0.0
 	add_child(_player)
 	set_process(true)
-	# Photographed glass, not a line shader. Alpha keeps the scene visible between the cracks.
-	_crack_rect = TextureRect.new()
+	_build_crack()
+
+	_crack_rect = ColorRect.new()
+	_crack_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_crack_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_crack_rect.texture = CRACK_TEX
-	_crack_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_crack_rect.stretch_mode = TextureRect.STRETCH_SCALE
-	_crack_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_crack_mat = ShaderMaterial.new()
+	_crack_mat.shader = preload("res://shaders/menu_glass_crack.gdshader")
+	_crack_rect.material = _crack_mat
 	_crack_rect.visible = false
 	add_child(_crack_rect)
 
@@ -60,33 +59,18 @@ func _sync_crack() -> void :
 	if _crack_rect == null:
 		return
 	_crack_rect.visible = _cracked
-	if not _cracked:
-		return
-	var vp: = size
-	if vp.x < 8.0:
-		vp = get_viewport_rect().size
-	var cover: = maxf(vp.x, vp.y) * lerpf(1.15, 1.7, _grow)
-	var cx: = _impact.x * vp.x + _nudge.x
-	var cy: = _impact.y * vp.y + _nudge.y
-	_crack_rect.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_crack_rect.offset_left = cx - cover * 0.5
-	_crack_rect.offset_top = cy - cover * 0.5
-	_crack_rect.offset_right = cx + cover * 0.5
-	_crack_rect.offset_bottom = cy + cover * 0.5
-	_crack_rect.pivot_offset = Vector2(cover * 0.5, cover * 0.5)
-	_crack_rect.rotation = _spin
-	_crack_rect.modulate = Color(1, 1, 1, clampf(_grow, 0.0, 1.0))
+	if _cracked:
+		_crack_mat.set_shader_parameter("impact", _impact)
+		_crack_mat.set_shader_parameter("aspect", size.x / maxf(size.y, 1.0))
+		_crack_mat.set_shader_parameter("grow", _grow)
+		_crack_mat.set_shader_parameter("flash", _kick_flash)
 
 
 func _do_hit() -> void :
 	_cracked = true
 	_kick_flash = 1.0
 	_grow = 0.0
-	var rng: = RandomNumberGenerator.new()
-	rng.randomize()
-	_spin = rng.randf_range(-0.35, 0.35)
-	var vp: = size if size.x > 8.0 else get_viewport_rect().size
-	_nudge = Vector2(rng.randf_range(-0.06, 0.06) * vp.x, rng.randf_range(-0.06, 0.06) * vp.y)
+	_build_crack()
 	_play_crack()
 
 
@@ -110,6 +94,7 @@ func clear_crack() -> void :
 
 func set_impact(p: Vector2) -> void :
 	_impact = Vector2(clampf(p.x, 0.15, 0.85), clampf(p.y, 0.2, 0.8))
+	_build_crack()
 	queue_redraw()
 
 
@@ -234,10 +219,15 @@ func _draw() -> void :
 	var s: = size
 	if s.x < 2.0 or s.y < 2.0:
 		return
-	# The crack itself is the shader overlay. This flash is only the kick.
+
+	draw_rect(Rect2(Vector2.ZERO, s), GLASS_TINT)
 	if _kick_flash > 0.0:
 		var f: = _kick_flash * _kick_flash
-		draw_rect(Rect2(Vector2.ZERO, s), Color(1, 1, 1, 0.16 * f))
+		draw_rect(Rect2(Vector2.ZERO, s), Color(1, 1, 1, 0.22 * f))
+
+		draw_rect(Rect2(Vector2.ZERO, s), Color(0, 0, 0, 0.18 * _kick_flash * (1.0 - f)))
+	if _cracked:
+		_draw_dent(s)
 
 
 
