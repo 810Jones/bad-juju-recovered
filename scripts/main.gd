@@ -215,7 +215,7 @@ const MENU_CAM_BACK: = 2.35
 
 
 const MENU_FOREST_EYE_H: = 1.45
-const MENU_FOREST_DISTS: = [18.0, 22.0, 15.0, 26.0]
+const MENU_FOREST_DISTS: = [26.0, 22.0, 18.0]
 const MENU_FOREST_LANE: = 1.7
 const MENU_FOREST_RUN_FROM: = 9.0
 const MENU_FOREST_STAND: = 2.9
@@ -630,7 +630,7 @@ func _prepare_town() -> void:
 	if not _campaign_ready:
 		await _ensure_campaign()
 	# Proof boots skip the menu zombies so the play shot is not stuck spawning them.
-	if OS.get_environment("BJ_PROOF") != "1":
+	if OS.get_environment("BJ_PROOF") != "1" or OS.get_environment("BJ_MENU_SHOT") == "1":
 		_menu_spawn()
 	if ui:
 		ui.set_loading("", 0.86)
@@ -1316,6 +1316,10 @@ func _melee_dmg() -> int:
 
 
 func _frame_camera(which: String) -> void :
+	if which != "menu" and world and bool(world.get_meta("menu_logs_hidden", false)):
+		for n in world.find_children("LogSeat*", "MeshInstance3D", true, false):
+			(n as MeshInstance3D).visible = true
+		world.set_meta("menu_logs_hidden", false)
 	var p: = player.position if player else Vector3.ZERO
 	if which == "menu" and menu_forest and _menu_forest_view():
 		var drift_f: = Vector3(0, sin(elapsed * 0.09) * 0.03, 0) + menu_right * cos(elapsed * 0.11) * 0.05
@@ -3362,9 +3366,14 @@ func _menu_spawn() -> void :
 		add_child(h)
 		h.init_zombie("walker", 3, skins)
 		h.scale = Vector3(1.85, 1.65, 1.85)
-		h.position = gate + Vector3(9.0 + randf() * 5.0, 0, (-5.0 if i == 0 else 5.0) + randf_range(-1.0, 1.0))
+		var side: = -1.0 if i == 0 else 1.0
+		var depth: = randf_range(7.0, 10.0) if i == 0 else randf_range(14.0, 18.0)
+		h.position = gate + Vector3(depth, 0, side * randf_range(7.0, 11.0))
 		h.set_meta("bg_dir", 1.0 if randf() < 0.5 else -1.0)
-		h.set_meta("bg_speed", randf_range(0.3, 0.55))
+		h.set_meta("bg_heading", randf_range(-0.45, 0.45) + side * 0.2)
+		h.set_meta("bg_speed", randf_range(0.28, 0.5))
+		h.set_meta("bg_pace", randf_range(0.85, 1.15))
+		h.set_meta("bg_phase", randf())
 		zombies.append(h)
 
 
@@ -3482,12 +3491,20 @@ func _menu_bg(z: Zombie, delta: float) -> void :
 		return
 	var gate: = world.get_gate_point()
 	var dir: float = z.get_meta("bg_dir")
-	z.position.z += dir * z.get_meta("bg_speed") * delta
-	if absf(z.position.z - gate.z) > 12.0:
-		dir = - signf(z.position.z - gate.z)
+	var heading: = float(z.get_meta("bg_heading", 0.0))
+	var step: = Vector3(sin(heading), 0, cos(heading)) * dir * float(z.get_meta("bg_speed")) * delta
+	z.position += step
+	if absf(z.position.z - gate.z) > 14.0 or absf(z.position.x - gate.x) > 22.0:
+		dir = - signf(z.position.z - gate.z) if absf(z.position.z - gate.z) > 14.0 else dir
 		z.set_meta("bg_dir", dir)
-	z.rotation.y = 0.0 if dir > 0 else PI
-	z.play("walk", 0.5)
+	var face: = Vector3(sin(heading), 0, cos(heading)) * dir
+	z.rotation.y = atan2(face.x, face.z)
+	z.play("walk", 0.5 * float(z.get_meta("bg_pace", 1.0)))
+	if not bool(z.get_meta("bg_sought", false)) and z.body and z.body.animating and z.body.anim.is_playing():
+		var clip: = z.body.anim.get_animation(z.body.current_anim)
+		if clip and clip.length > 0.0:
+			z.body.anim.seek(fposmod(float(z.get_meta("bg_phase", 0.0)), 1.0) * clip.length, true)
+		z.set_meta("bg_sought", true)
 
 
 func _menu_boards() -> Array:
@@ -6639,6 +6656,8 @@ func _menu_forest_spawn() -> void :
 	world.set_menu_breach(false)
 	preload("res://scripts/map/thick_forest.gd").ensure_menu(self)
 	preload("res://scripts/map/forest_path.gd").ensure_menu(self)
+	preload("res://scripts/menu/menu_forest.gd").clear_near(world, menu_eye, 20.0)
+	world.set_meta("menu_logs_hidden", true)
 	if menu_cull.active:
 		menu_cull.restore()
 	if ui and ui.menu_backdrop and ui.menu_backdrop.has_method("clear_crack"):

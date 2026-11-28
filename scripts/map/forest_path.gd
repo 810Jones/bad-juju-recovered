@@ -106,7 +106,7 @@ static func ensure_menu(game: Node) -> Node3D:
 	var eye: Vector3 = game.get("menu_eye")
 	var fwd: Vector3 = game.get("menu_fwd")
 	var right: Vector3 = game.get("menu_right")
-	var start: = Vector3(eye.x, 0.0, eye.z) - fwd * 3.0
+	var start: = Vector3(eye.x, 0.0, eye.z) + fwd * 14.0
 	var end: = Vector3(Omj.MENU_CAMP.x, 0.0, Omj.MENU_CAMP.z)
 	var length: = start.distance_to(end)
 	var pts: = PackedVector3Array()

@@ -589,6 +589,8 @@ func show_screen(which: String) -> void :
 	joystick.visible = which == "play" and touch
 	fire_btn.visible = which == "play" and touch
 	minimap.visible = which == "play"
+	if watch_hud and which != "play":
+		watch_hud.visible = false
 	weapon_bar.visible = which == "play"
 	_sync_touch_visibility(which, touch)
 	create_panel.visible = which == "create"
@@ -1435,6 +1437,7 @@ func _build_touch_controls() -> void :
 	minimap.offset_right = -12
 	minimap.offset_top = 12
 	root.add_child(minimap)
+	minimap.visible = false
 
 
 func _build_create_panel() -> void :
@@ -1896,7 +1899,7 @@ func _build_menu() -> void :
 	_style_menu_filled(multiplayer_btn, false)
 	quit_btn = _menu_button("Quit", "")
 	quit_btn.pressed.connect( func(): get_tree().quit())
-	quit_btn.visible = OS.has_feature("pc")
+	quit_btn.visible = _quit_on_menu("menu")
 	_style_menu_filled(quit_btn, false)
 	main_box = VBoxContainer.new()
 	main_box.add_theme_constant_override("separation", 8)
@@ -3284,7 +3287,34 @@ func _apply_menu_boxes() -> void :
 	if resume_btn:
 		resume_btn.visible = _has_save and which == "menu"
 	if quit_btn:
-		quit_btn.visible = OS.has_feature("pc") and which == "menu"
+		quit_btn.visible = _quit_on_menu(which)
+
+
+func _hide_play_chrome() -> void:
+	if minimap:
+		minimap.visible = false
+	if watch_hud:
+		watch_hud.visible = false
+	if weapon_bar and current != "play":
+		weapon_bar.visible = false
+	if fire_btn and current != "play":
+		fire_btn.visible = false
+	if joystick and current != "play":
+		joystick.visible = false
+	if hud and current != "play":
+		hud.visible = false
+	if field_tray and current != "play":
+		field_tray.visible = false
+
+
+func _quit_on_menu(which: String) -> bool:
+	if which != "menu":
+		return false
+	var sz: = get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1280, 720)
+	var phone_portrait: = sz.y > sz.x and sz.x < 700.0
+	if phone_portrait:
+		return OS.has_feature("pc")
+	return true
 
 
 func default_focus() -> Control:
@@ -3399,6 +3429,7 @@ func _layout_menu() -> void :
 func layout_menu_for(sz: Vector2) -> void :
 	if menu_panel == null:
 		return
+	_hide_play_chrome()
 	var portrait: = sz.y > sz.x
 	var small: = sz.x < 700 or sz.y < 520 or sz.x > sz.y * 1.85
 	var safe: = _content_safe(sz)
@@ -3473,6 +3504,8 @@ func layout_menu_for(sz: Vector2) -> void :
 	_layout_input_choice(sz, use_safe)
 	_layout_create_for(sz)
 	preload("res://scripts/landscape_layout.gd").fit_menu(self, sz)
+	if quit_btn:
+		quit_btn.visible = _quit_on_menu(current)
 	_PortraitFit.apply(self, sz)
 
 
@@ -3498,6 +3531,8 @@ func layout_play() -> void :
 	place_top_right()
 	_layout_hud_chrome(vp, safe)
 	_PortraitFit.apply(self, vp)
+	if current != "play":
+		_hide_play_chrome()
 
 
 func layout_for_test(view_size: Vector2, safe: Rect2) -> void :

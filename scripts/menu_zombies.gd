@@ -25,10 +25,21 @@ const RUN_RATE: = 1.0
 
 
 static func spawn_bg(m: Node) -> void :
+	var side_a: = -1.0 if randf() < 0.5 else 1.0
+	var phase_a: = randf()
+	var phase_b: = fposmod(phase_a + randf_range(0.35, 0.65), 1.0)
 	var a: = _new_zombie(m, "walker", "zombie_romero")
-	a.set_meta("mz", {"who": "A", "state": "wait", "t": 0.6, "side": -1.0 if randf() < 0.5 else 1.0})
+	a.set_meta("mz", {
+		"who": "A", "state": "wait", "t": randf_range(0.15, 0.7), "side": side_a,
+		"pace": randf_range(0.85, 1.15), "phase": phase_a,
+		"depth": randf_range(8.5, 11.5), "heading": randf_range(-0.35, 0.35),
+	})
 	var b: = _new_zombie(m, "walker", "zombie_girl")
-	b.set_meta("mz", {"who": "B", "state": "wait", "t": 4.0, "side": 1.0 if randf() < 0.5 else -1.0})
+	b.set_meta("mz", {
+		"who": "B", "state": "wait", "t": randf_range(0.35, 1.1), "side": - side_a,
+		"pace": randf_range(0.85, 1.15), "phase": phase_b,
+		"depth": randf_range(18.0, 24.0), "heading": randf_range(-0.55, 0.55),
+	})
 	a.visible = false
 	b.visible = false
 
@@ -109,9 +120,15 @@ static func play(z: Zombie, role: String, rate: = 1.0, blend: = BLEND) -> void :
 	mc.anim.play(role, blend)
 	mc.anim.speed_scale = rate
 	mc.current_anim = role
+	var at: = 0.0
+	if a.loop_mode != Animation.LOOP_NONE and a.length > 0.0:
+		var phase: = float(z.get_meta("mz", {}).get("phase", -1.0))
+		if phase >= 0.0:
+			at = fposmod(phase, 1.0) * a.length
+			mc.anim.seek(at, true)
 	if _logging():
 		_log(z, role, rate)
-	z.set_meta("mz_rm", [role, 0.0, Time.get_ticks_usec()])
+	z.set_meta("mz_rm", [role, at, Time.get_ticks_usec()])
 
 
 static func done(z: Zombie) -> bool:
@@ -171,15 +188,16 @@ static func _tick_a(m: Node, z: Zombie, st: Dictionary, delta: float) -> void :
 		"wait":
 			st.t -= delta
 			if st.t <= 0.0:
-				var hw: = _half_width(m, A_DEPTH) + OFF_MARGIN
-				z.position = _ground(m, A_DEPTH, side * hw)
-				_face(z, (m.menu_right as Vector3) * - side)
-				st.stop = side * - randf_range(0.0, 0.3) * _half_width(m, A_DEPTH)
+				var depth: = float(st.get("depth", A_DEPTH))
+				var hw: = _half_width(m, depth) + OFF_MARGIN + randf_range(0.6, 2.4)
+				z.position = _ground(m, depth, side * hw)
+				_face(z, ((m.menu_right as Vector3) * - side).rotated(Vector3.UP, float(st.get("heading", 0.0))))
+				st.stop = side * - randf_range(0.15, 0.55) * _half_width(m, depth)
 				st.state = "walk_in"
 				z.visible = true
-				play(z, "mz_walk", WALK_RATE, 0.0)
+				play(z, "mz_walk", WALK_RATE * float(st.get("pace", 1.0)), 0.0)
 		"walk_in":
-			play(z, "mz_walk", WALK_RATE)
+			play(z, "mz_walk", WALK_RATE * float(st.get("pace", 1.0)))
 			_move(z, delta)
 			if (_lateral(m, z) - float(st.stop)) * side <= 0.0:
 				st.state = "scratch"
@@ -187,9 +205,9 @@ static func _tick_a(m: Node, z: Zombie, st: Dictionary, delta: float) -> void :
 		"scratch":
 			if done(z):
 				st.state = "walk_out"
-				play(z, "mz_walk", WALK_RATE)
+				play(z, "mz_walk", WALK_RATE * float(st.get("pace", 1.0)))
 		"walk_out":
-			play(z, "mz_walk", WALK_RATE)
+			play(z, "mz_walk", WALK_RATE * float(st.get("pace", 1.0)))
 			_move(z, delta)
 			if - side * _lateral(m, z) > _half_width(m, A_DEPTH) + OFF_MARGIN:
 				st.state = "off_walk"
@@ -199,14 +217,15 @@ static func _tick_a(m: Node, z: Zombie, st: Dictionary, delta: float) -> void :
 			st.t -= delta
 			if st.t <= 0.0:
 
-				var hw: = _half_width(m, A_RUN_DEPTH) + OFF_MARGIN
-				z.position = _ground(m, A_RUN_DEPTH, - side * hw)
-				_face(z, (m.menu_right as Vector3) * side)
+				var depth: = float(st.get("depth", A_DEPTH)) + 6.0
+				var hw: = _half_width(m, depth) + OFF_MARGIN + randf_range(0.8, 2.8)
+				z.position = _ground(m, depth, - side * hw)
+				_face(z, ((m.menu_right as Vector3) * side).rotated(Vector3.UP, - float(st.get("heading", 0.0))))
 				st.state = "run"
 				z.visible = true
-				play(z, "mz_run", RUN_RATE, 0.0)
+				play(z, "mz_run", RUN_RATE * float(st.get("pace", 1.0)), 0.0)
 		"run":
-			play(z, "mz_run", RUN_RATE)
+			play(z, "mz_run", RUN_RATE * float(st.get("pace", 1.0)))
 			_move(z, delta)
 			if side * _lateral(m, z) > _half_width(m, A_RUN_DEPTH) + OFF_MARGIN:
 				st.state = "wait"
@@ -223,15 +242,16 @@ static func _tick_b(m: Node, z: Zombie, st: Dictionary, delta: float) -> void :
 		"wait":
 			st.t -= delta
 			if st.t <= 0.0:
-				var hw: = _half_width(m, B_DEPTH) + OFF_MARGIN
-				z.position = _ground(m, B_DEPTH, side * hw)
-				_face(z, (m.menu_right as Vector3) * - side)
-				st.stop = - side * randf_range(0.15, 0.4) * _half_width(m, B_DEPTH)
+				var depth: = float(st.get("depth", B_DEPTH))
+				var hw: = _half_width(m, depth) + OFF_MARGIN + randf_range(1.2, 3.6)
+				z.position = _ground(m, depth, side * hw)
+				_face(z, ((m.menu_right as Vector3) * - side).rotated(Vector3.UP, float(st.get("heading", 0.0))))
+				st.stop = - side * randf_range(0.05, 0.35) * _half_width(m, depth)
 				st.state = "walk_across"
 				z.visible = true
-				play(z, "mz_walk", WALK_RATE, 0.0)
+				play(z, "mz_walk", WALK_RATE * float(st.get("pace", 1.0)), 0.0)
 		"walk_across":
-			play(z, "mz_walk", WALK_RATE)
+			play(z, "mz_walk", WALK_RATE * float(st.get("pace", 1.0)))
 			_move(z, delta)
 			if (_lateral(m, z) - float(st.stop)) * side <= 0.0:
 				st.state = "agonize"
@@ -239,9 +259,9 @@ static func _tick_b(m: Node, z: Zombie, st: Dictionary, delta: float) -> void :
 		"agonize":
 			if done(z):
 				st.state = "run_off"
-				play(z, "mz_run", RUN_RATE)
+				play(z, "mz_run", RUN_RATE * float(st.get("pace", 1.0)))
 		"run_off":
-			play(z, "mz_run", RUN_RATE)
+			play(z, "mz_run", RUN_RATE * float(st.get("pace", 1.0)))
 			_move(z, delta)
 			if - side * _lateral(m, z) > _half_width(m, B_DEPTH) + OFF_MARGIN:
 				st.state = "off"
@@ -251,15 +271,16 @@ static func _tick_b(m: Node, z: Zombie, st: Dictionary, delta: float) -> void :
 			st.t -= delta
 			if st.t <= 0.0:
 
-				var hw: = _half_width(m, B_DEPTH) + OFF_MARGIN
-				z.position = _ground(m, B_DEPTH, - side * hw)
-				_face(z, (m.menu_right as Vector3) * side)
-				st.stop = - side * randf_range(0.2, 0.45) * _half_width(m, B_DEPTH)
+				var depth: = float(st.get("depth", B_DEPTH)) + randf_range(-1.5, 1.5)
+				var hw: = _half_width(m, depth) + OFF_MARGIN + randf_range(1.0, 3.0)
+				z.position = _ground(m, depth, - side * hw)
+				_face(z, ((m.menu_right as Vector3) * side).rotated(Vector3.UP, - float(st.get("heading", 0.0)) * 0.6))
+				st.stop = - side * randf_range(0.1, 0.4) * _half_width(m, depth)
 				st.state = "walk_back"
 				z.visible = true
-				play(z, "mz_walk", WALK_RATE, 0.0)
+				play(z, "mz_walk", WALK_RATE * float(st.get("pace", 1.0)), 0.0)
 		"walk_back":
-			play(z, "mz_walk", WALK_RATE)
+			play(z, "mz_walk", WALK_RATE * float(st.get("pace", 1.0)))
 			_move(z, delta)
 			if (_lateral(m, z) - float(st.stop)) * - side <= 0.0:
 				st.state = "look"
@@ -267,9 +288,9 @@ static func _tick_b(m: Node, z: Zombie, st: Dictionary, delta: float) -> void :
 		"look":
 			if done(z):
 				st.state = "leave"
-				play(z, "mz_walk", WALK_RATE)
+				play(z, "mz_walk", WALK_RATE * float(st.get("pace", 1.0)))
 		"leave":
-			play(z, "mz_walk", WALK_RATE)
+			play(z, "mz_walk", WALK_RATE * float(st.get("pace", 1.0)))
 			_move(z, delta)
 			if side * _lateral(m, z) > _half_width(m, B_DEPTH) + OFF_MARGIN:
 				st.state = "wait"

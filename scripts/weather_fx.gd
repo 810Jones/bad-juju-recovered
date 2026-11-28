@@ -313,6 +313,14 @@ func update(delta: float) -> void :
 
 	game.flood.visible = game.flood.light_energy > FLOOD_OFF
 	env.tonemap_exposure += (L.exposure - env.tonemap_exposure) * k
+	if game.mode == "menu":
+		sun.light_energy = maxf(sun.light_energy, 1.55)
+		env.ambient_light_energy = maxf(env.ambient_light_energy, 1.05)
+		env.tonemap_exposure = maxf(env.tonemap_exposure, 1.22)
+		if game.get("menu_view_ready") and game.flood:
+			var look: Vector3 = game.menu_look
+			game.flood.light_energy = maxf(game.flood.light_energy, 1.35)
+			game.flood.look_at_from_position(look + Vector3(-3.5, 5.5, 2.5), look + Vector3(0, 1.3, 0))
 	game.world.update_fires(L.fire)
 
 
