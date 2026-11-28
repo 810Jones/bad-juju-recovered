@@ -176,6 +176,15 @@ static func fit_menu(ui: Node, sz: Vector2) -> void:
 				sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			if portrait and b is Button and key in ["play_btn", "resume_btn", "multiplayer_btn", "leaderboard_btn"]:
 				_fade_button(b as Button)
+	if str(ui.get("menu_screen")) == "leaderboard":
+		var lw: = minf(sz.x - 24.0, 720.0)
+		panel.offset_left = (sz.x - lw) * 0.5
+		panel.offset_right = panel.offset_left + lw
+		panel.offset_top = 92.0 if portrait else 16.0
+		panel.offset_bottom = sz.y - 16.0
+		panel.custom_minimum_size = Vector2(lw, 0)
+		if title:
+			title.visible = not portrait
 
 
 static func _fade_button(b: Button) -> void:

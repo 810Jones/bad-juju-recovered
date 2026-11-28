@@ -48,10 +48,11 @@ static func attach(game: Node) -> void:
 	game.add_child(node)
 
 
-static func blocks_omj(run: Dictionary) -> bool:
-	if run.is_empty():
-		return false
-	return str(ensure(run).step) != "done"
+static func begin_after_opening(game: Node) -> void:
+	var node: = _node(game)
+	if node == null:
+		return
+	node._begin_after_opening()
 
 
 static func objective(game: Node) -> String:
@@ -92,7 +93,7 @@ static func ensure(run: Dictionary) -> Dictionary:
 	var fresh: = raw == null
 	if fresh and (int(run.get("day", 1)) > 1 or bool(run.get("look_chosen", false)) or StoryState.has_watch(run)):
 		st["step"] = "done"
-	st["step"] = str(st.get("step", "wake"))
+	st["step"] = str(st.get("step", "pending"))
 	st["pistol"] = bool(st.get("pistol", false))
 	st["fists"] = bool(st.get("fists", false))
 	st["parts"] = clampi(int(st.get("parts", 0)), 0, 5)
@@ -111,11 +112,11 @@ static func ensure(run: Dictionary) -> Dictionary:
 
 static func self_check() -> bool:
 	var lines: = _read_lines()
-	if lines.is_empty() or not lines.has("wake") or not lines.has("choices"):
+	if lines.is_empty() or not lines.has("choices") or lines.has("wake"):
 		return false
 	var run: = {"day": 1}
 	var st: = ensure(run)
-	if str(st.step) != "wake":
+	if str(st.step) != "pending":
 		return false
 	st.step = "radio"
 	st.parts = 5
@@ -149,11 +150,15 @@ func _ready() -> void:
 	_build_ui()
 	_place_world()
 	_spawn_jones()
+	if jones:
+		jones.visible = false
 	var frame: = OS.get_environment("BJ_FOREST_FRAME")
 	if frame != "":
+		if jones:
+			jones.visible = true
 		_present_frame(frame)
-	else:
-		_begin_wake()
+	elif StoryState.has_watch(game.run):
+		_begin_after_opening()
 
 
 func _process(delta: float) -> void:
@@ -170,26 +175,15 @@ func _process(delta: float) -> void:
 		_hp = float(game.run.get("hp", 100))
 
 
-func _begin_wake() -> void:
-	var st: Dictionary = ensure(game.run)
-	if str(st.step) != "wake":
-		_show_step(str(st.step))
-		return
-	fade.modulate.a = 1.0
-	fade.visible = true
-	line_label.text = str(lines.get("wake", ""))
-	card.visible = true
-	choice_box.visible = false
-	_look_at_camp()
-	game.set_meta("forest_lock", true)
-	var tw: = create_tween()
-	tw.tween_interval(0.35)
-	tw.tween_property(fade, "modulate:a", 0.0, 1.4)
-	tw.tween_callback(func():
-		fade.visible = false
+func _begin_after_opening() -> void:
+	if jones:
+		jones.visible = true
+	var step: = str(ensure(game.run).step)
+	if step == "pending":
 		_set_step("talk")
 		_open_talk()
-	)
+	else:
+		_show_step(step)
 
 
 func _open_talk() -> void:
@@ -393,14 +387,6 @@ func _tick_cutscene(delta: float) -> void:
 func _present_frame(frame: String) -> void:
 	fade.visible = false
 	match frame:
-		"wake":
-			_look_at_camp()
-			game.set_meta("forest_lock", true)
-			line_label.text = str(lines.get("wake", ""))
-			card.visible = true
-			choice_box.visible = false
-			fade.visible = true
-			fade.modulate.a = 0.35
 		"talk":
 			_set_step("talk")
 			_open_talk()

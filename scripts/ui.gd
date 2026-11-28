@@ -264,6 +264,10 @@ var resume_btn: Button
 var leaderboard_btn: Button
 var leaderboard_box: VBoxContainer
 var leaderboard_status: Label
+var leaderboard_rows: VBoxContainer
+var leaderboard_empty: Label
+var leaderboard_tabs: Dictionary = {}
+var _lb_tab: = "normal"
 var menu_backdrop: Control
 var _best_day: = 0
 var _best_nightmare: = 0
@@ -1961,9 +1965,38 @@ func _build_menu() -> void :
 	var lb_title: = _label("Leaderboard", 28, C_ACCENT)
 	lb_title.add_theme_constant_override("outline_size", 8)
 	leaderboard_box.add_child(lb_title)
-	leaderboard_status = _label("", 18, C_TEXT)
-	leaderboard_status.add_theme_constant_override("outline_size", 5)
-	leaderboard_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var tabs: = HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 6)
+	leaderboard_box.add_child(tabs)
+	for diff in NightBoard.DIFFICULTIES:
+		var tab: = Button.new()
+		tab.text = str(NightBoard.LABELS[diff])
+		tab.focus_mode = Control.FOCUS_NONE
+		tab.toggle_mode = true
+		tab.custom_minimum_size = Vector2(0, 36)
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var pick: String = diff
+		tab.pressed.connect(func():
+			_lb_tab = pick
+			_refresh_leaderboard()
+		)
+		tabs.add_child(tab)
+		leaderboard_tabs[diff] = tab
+	var scroll: = ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size = Vector2(0, 220)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	leaderboard_rows = VBoxContainer.new()
+	leaderboard_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	leaderboard_rows.add_theme_constant_override("separation", 4)
+	scroll.add_child(leaderboard_rows)
+	leaderboard_box.add_child(scroll)
+	leaderboard_empty = _label("No runs yet", 18, C_TEXT)
+	leaderboard_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	leaderboard_empty.visible = false
+	leaderboard_box.add_child(leaderboard_empty)
+	leaderboard_status = _label("", 14, C_MUTED)
+	leaderboard_status.visible = false
 	leaderboard_box.add_child(leaderboard_status)
 	var lb_back: = _menu_button("Back", "")
 	lb_back.custom_minimum_size = Vector2(0, 72)
@@ -2408,11 +2441,71 @@ func _on_resume_pressed() -> void :
 
 
 func _refresh_leaderboard() -> void :
-	if leaderboard_status == null:
+	if leaderboard_rows == null:
 		return
-	var night: = "Best night: %d" % _best_day if _best_day > 0 else "No nights recorded yet"
-	var nightm: = "Best nightmare: %d" % _best_nightmare if _best_nightmare > 0 else "No nightmare run yet"
-	leaderboard_status.text = "%s\n%s\nScores also go to Google Play when you are signed in on Android." % [night, nightm]
+	for diff in leaderboard_tabs:
+		var tab: Button = leaderboard_tabs[diff]
+		var on: bool = str(diff) == _lb_tab
+		tab.set_pressed_no_signal(on)
+		_style_lb_tab(tab, on)
+	for c in leaderboard_rows.get_children():
+		c.queue_free()
+	var sample: = OS.get_environment("BJ_LB_SAMPLE") == "1"
+	var ranked: Array = NightBoard.rows_for(_lb_tab, sample)
+	leaderboard_empty.visible = ranked.is_empty()
+	if ranked.is_empty():
+		return
+	leaderboard_rows.add_child(_lb_row("Rank", "Player", "Nights", "Date", true, false))
+	for row in ranked:
+		leaderboard_rows.add_child(_lb_row(str(row.get("rank", "")), str(row.get("name", "")), str(row.get("nights", 0)), str(row.get("date", "")), false, bool(row.get("local", false))))
+
+
+func _style_lb_tab(tab: Button, on: bool) -> void:
+	var s: = StyleBoxFlat.new()
+	s.bg_color = Color(C_ACCENT.r, C_ACCENT.g, C_ACCENT.b, 0.85) if on else Color(C_BTN.r, C_BTN.g, C_BTN.b, 0.55)
+	s.border_color = C_ACCENT
+	s.set_border_width_all(1)
+	s.set_corner_radius_all(6)
+	s.set_content_margin_all(4)
+	tab.add_theme_stylebox_override("normal", s)
+	tab.add_theme_stylebox_override("hover", s)
+	tab.add_theme_stylebox_override("pressed", s)
+	tab.add_theme_color_override("font_color", Color("1a1209") if on else C_TEXT)
+
+
+func _lb_row(rank: String, who: String, nights: String, date: String, header: bool, mine: bool) -> Control:
+	var row: = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	var plate: = StyleBoxFlat.new()
+	if header:
+		plate.bg_color = Color(0, 0, 0, 0)
+	elif mine:
+		plate.bg_color = Color(C_ACCENT.r, C_ACCENT.g, C_ACCENT.b, 0.45)
+	else:
+		plate.bg_color = Color(C_BTN.r, C_BTN.g, C_BTN.b, 0.55)
+	plate.set_content_margin_all(6)
+	plate.set_corner_radius_all(6)
+	var panel: = PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.add_theme_stylebox_override("panel", plate)
+	var inner: = HBoxContainer.new()
+	inner.add_theme_constant_override("separation", 6)
+	panel.add_child(inner)
+	row.add_child(panel)
+	var specs: Array = [[rank, 36], [who, 0], [nights, 52], [date, 86]]
+	for spec in specs:
+		var lab: = Label.new()
+		lab.text = str(spec[0])
+		lab.add_theme_font_size_override("font_size", 13 if header else 15)
+		lab.add_theme_color_override("font_color", C_MUTED if header else (Color("1a1209") if mine else C_TEXT))
+		lab.clip_text = true
+		lab.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		if int(spec[1]) == 0:
+			lab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		else:
+			lab.custom_minimum_size.x = float(spec[1])
+		inner.add_child(lab)
+	return row
 
 
 func _on_settings_btn() -> void :

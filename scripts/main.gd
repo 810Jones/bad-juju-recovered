@@ -762,7 +762,7 @@ func _hide_loading() -> void :
 	loading_zombie = null
 	env.fog_enabled = true
 	camera.far = 3000
-	if shot_path != "" and OS.get_environment("BJ_FOREST_FRAME") == "":
+	if shot_path != "" and OS.get_environment("BJ_FOREST_FRAME") == "" and OS.get_environment("BJ_WAKE_SHOT") == "" and OS.get_environment("BJ_LB_SAMPLE") == "":
 		get_tree().create_timer(shot_after, true).timeout.connect( func():
 			if OS.get_environment("BJ_CREDITS_SHOT") == "1" and ui:
 				ui.open_settings("menu")
@@ -887,9 +887,6 @@ func _settle_after_load() -> void :
 func _maybe_wake_intro() -> bool:
 	if run.is_empty() or mode != "play" or (coop != null and coop.is_networked()):
 		return false
-	# Forest story v1 plays the opening. The old man intro waits until that story is done.
-	if ForestStory.blocks_omj(run):
-		return false
 	var story: = StoryDirector.of(self)
 	if not story.wake_pending:
 
@@ -904,6 +901,8 @@ func _maybe_wake_intro() -> bool:
 	mode = "intro"
 	move_target = null
 	ui.show_screen("intro")
+	if OS.get_environment("BJ_WAKE_SHOT") == "1" and shot_path != "":
+		get_tree().create_timer(2.6).timeout.connect(func(): _take_shot(shot_path, true))
 	var wi: = WakeIntro.new()
 	wi.main = self
 	wi.finished.connect(_end_wake_intro)
@@ -1001,6 +1000,8 @@ func _end_omj_intro() -> void :
 	ui.show_screen("play")
 	_frame_camera("play")
 	_update_hud()
+	# Later forest beats start only after the eyes-open wake and the Q&A.
+	ForestStory.begin_after_opening(self)
 
 
 func _web_loader_handoff() -> void :
@@ -1942,6 +1943,7 @@ func _finish_death(cause: String) -> void :
 	elif shot_path != "":
 		_take_shot(shot_path, true)
 	_delete_save()
+	_record_run_score()
 	services.submit_nights(run.day - 1)
 	profile.best_day = maxi(profile.best_day, run.day)
 	profile.save()
@@ -3368,6 +3370,9 @@ func _enter_menu() -> void :
 			ui.render_settings(profile.settings, services.status_text())
 		ui.show_screen("menu")
 		_maybe_prompt_input_mode()
+		if OS.get_environment("BJ_LB_SAMPLE") == "1" and shot_path != "":
+			ui.show_menu_screen("leaderboard")
+			get_tree().create_timer(2.4).timeout.connect(func(): _take_shot(shot_path, true))
 	if world:
 		_frame_camera("menu")
 
@@ -3960,9 +3965,18 @@ func _resume() -> void :
 
 
 func _quit_to_menu() -> void :
+	_record_run_score()
 	_save_run()
 	get_tree().paused = false
 	_enter_menu()
+
+
+func _record_run_score() -> void:
+	# Nights survived is how many nights were finished. Play Games ids are blank, so this stays local.
+	if run.is_empty() or profile == null:
+		return
+	var who: = profile.player_name if str(profile.player_name).strip_edges() != "" else "You"
+	NightBoard.submit(who, str(run.get("difficulty", "normal")), maxi(0, int(run.day) - 1))
 
 
 func _has_save() -> bool:

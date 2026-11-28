@@ -17,8 +17,7 @@ const JUMPS: = {
 
 
 static func enabled() -> bool:
-	if OS.has_feature("editor"):
-		return true
+	# "Story QA" is the debug jump menu, not the wake Q&A. It stays off unless asked for.
 	for a in OS.get_cmdline_user_args():
 		if a == "--story-qa" or a.begins_with("--story-jump"):
 			return true
