@@ -762,7 +762,7 @@ func _hide_loading() -> void :
 	loading_zombie = null
 	env.fog_enabled = true
 	camera.far = 3000
-	if shot_path != "" and OS.get_environment("BJ_FOREST_FRAME") == "" and OS.get_environment("BJ_WAKE_SHOT") == "" and OS.get_environment("BJ_LB_SAMPLE") == "":
+	if shot_path != "" and OS.get_environment("BJ_FOREST_FRAME") == "" and OS.get_environment("BJ_WAKE_SHOT") == "" and OS.get_environment("BJ_LB_SAMPLE") == "" and OS.get_environment("BJ_CHAR_SHOT") == "":
 		get_tree().create_timer(shot_after, true).timeout.connect( func():
 			if OS.get_environment("BJ_CREDITS_SHOT") == "1" and ui:
 				ui.open_settings("menu")

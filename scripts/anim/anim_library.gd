@@ -43,8 +43,11 @@ static func build(model_key: String, sk: Skeleton3D) -> Dictionary:
 	for role in roles:
 		var spec: Dictionary = roles[role]
 		var a: Animation = null
-		if real and real.has_animation(role):
-			a = _adapt(kind, role, real.get_animation(role), sk)
+		var clip_name: String = role
+		if model_key == "survivor_f" and real and real.has_animation(role + "_f"):
+			clip_name = role + "_f"
+		if real and real.has_animation(clip_name):
+			a = _adapt(kind, clip_name, real.get_animation(clip_name), sk)
 			sources[role] = "mixamo"
 		elif real and spec.has("alias") and real.has_animation(str(spec.alias.role)):
 

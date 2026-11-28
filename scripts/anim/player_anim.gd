@@ -230,7 +230,8 @@ func state() -> String:
 func from_locomotion(st: int, moving: bool, emote: int, injured: = false, dragging: = false) -> String:
 	if st == Locomotion.State.STAND and dragging:
 		return "drag"
-	if st == Locomotion.State.STAND and injured:
+	# The Mixamo packs have no injured idle, so low health stays on the normal gait.
+	if st == Locomotion.State.STAND and injured and is_real("injured_idle"):
 		return "hurt"
 	match st:
 		Locomotion.State.CROUCH:
@@ -278,6 +279,9 @@ func set_hold(role: String, amount: = 1.0) -> void :
 	if role != hold_role:
 		_hold_anim.animation = StringName(role)
 		hold_role = role
+		var hold: AnimationNodeBlend2 = tree.tree_root.get_node("hold") as AnimationNodeBlend2
+		if hold:
+			hold.filter_enabled = not (role.begins_with("aim_pistol") or role.begins_with("pistol_") or role.begins_with("gesture_"))
 	tree.set("parameters/hold/blend_amount", clampf(amount, 0.0, 1.0))
 
 

@@ -152,6 +152,10 @@ func _ready() -> void:
 	_spawn_jones()
 	if jones:
 		jones.visible = false
+	var char_shot: = OS.get_environment("BJ_CHAR_SHOT")
+	if char_shot != "":
+		_char_shot(char_shot)
+		return
 	var frame: = OS.get_environment("BJ_FOREST_FRAME")
 	if frame != "":
 		if jones:
@@ -189,8 +193,7 @@ func _begin_after_opening() -> void:
 func _open_talk() -> void:
 	_look_at_camp()
 	game.set_meta("forest_lock", true)
-	line_label.text = "%s: %s" % [str(lines.get("jones_name", "Agent Jones")), str(lines.get("intro", ""))]
-	card.visible = true
+	_jones_say("%s: %s" % [str(lines.get("jones_name", "Agent Jones")), str(lines.get("intro", ""))])
 	_clear_choices()
 	choice_box.visible = true
 	for c in lines.get("choices", []):
@@ -216,7 +219,7 @@ func _choose(id: String) -> void:
 			game.run.guns = ["pistol"]
 		game.run.ammo_clip = 12
 		game.run.ammo_reserve = 24
-		line_label.text = str(lines.get("took", ""))
+		_jones_say(str(lines.get("took", "")))
 	else:
 		st.pistol = false
 		st.fists = true
@@ -224,13 +227,14 @@ func _choose(id: String) -> void:
 		game.run.pistol_owned = false
 		game.run.guns = []
 		game.run.ammo_clip = 0
-		line_label.text = str(lines.get("fists", ""))
+		_jones_say(str(lines.get("fists", "")))
 	_clear_choices()
 	choice_box.visible = false
 	var tw: = create_tween()
 	tw.tween_interval(1.2)
 	tw.tween_callback(func():
 		card.visible = false
+		_jones_quiet()
 		game.remove_meta("forest_lock")
 		game.remove_meta("forest_cam")
 		_set_step("generator")
@@ -244,12 +248,14 @@ func _show_step(step: String) -> void:
 			_open_talk()
 		"generator", "radio", "repair", "signal":
 			card.visible = false
+			_jones_quiet()
 			game.remove_meta("forest_lock")
 			game.remove_meta("forest_cam")
 		"cutscene":
 			_start_cutscene()
 		"done":
 			card.visible = false
+			_jones_quiet()
 
 
 func _prompt() -> String:
@@ -273,12 +279,14 @@ func _interact() -> bool:
 	var p: Vector3 = game.player.position if game.player else Vector3.ZERO
 	if str(st.step) == "generator" and p.distance_to(CAMP + Vector3(6, 0, -3)) < 3.2:
 		_set_step("radio")
-		line_label.text = str(lines.get("generator_done", ""))
-		card.visible = true
+		_jones_say(str(lines.get("generator_done", "")))
 		choice_box.visible = false
 		var tw: = create_tween()
 		tw.tween_interval(1.3)
-		tw.tween_callback(func(): card.visible = false)
+		tw.tween_callback(func():
+			card.visible = false
+			_jones_quiet()
+		)
 		_save()
 		return true
 	if str(st.step) == "radio":
@@ -359,8 +367,7 @@ func _start_cutscene() -> void:
 	game.set_meta("forest_cam", [eye, TOWER + Vector3(0, 5, 0)])
 	for lamp in lights:
 		lamp.light_energy = 0.2
-	line_label.text = str(lines.get("pilot", ""))
-	card.visible = true
+	_jones_say(str(lines.get("pilot", "")))
 	choice_box.visible = false
 
 
@@ -376,12 +383,51 @@ func _tick_cutscene(delta: float) -> void:
 		for lamp in lights:
 			lamp.light_energy = 0.0
 		card.visible = false
+		_jones_quiet()
 		game.remove_meta("forest_lock")
 		game.remove_meta("forest_cam")
 		_set_step("signal")
 		_save()
 		if game.audio and game.audio.has_method("play"):
 			game.audio.play("radio_static_1", TOWER, -4, 0.0)
+
+
+func _char_shot(which: String) -> void:
+	fade.visible = false
+	card.visible = false
+	if jones:
+		jones.visible = which == "jones"
+	if which == "female" and game.player:
+		game.player.apply_look({"body": 1, "tone": 1, "hair": 0, "hair_color": 1, "eyes": 0, "shirt_color": 0, "pants_color": 0})
+	if which == "pistol" and game.player:
+		game.run.weapon = "pistol"
+		game.run.pistol_owned = true
+		game.run.gun = "pistol"
+		game.run.guns = ["pistol"]
+		if game.player.avatar:
+			game.player.avatar.hold("gun", "pistol", false, "")
+	if which == "jones" and jones and jones.avatar:
+		jones.avatar.set_talk("talk")
+	var focus: Vector3 = CAMP + Vector3(0, 1.1, 0)
+	var cam_from: = focus + Vector3(2.4, 0.6, 3.2)
+	if which == "jones" and jones:
+		focus = jones.position + Vector3(0, 1.25, 0)
+		# The Mixamo body faces +Z, so the camera sits on basis.z to see his face.
+		var fwd: = jones.global_transform.basis.z
+		fwd.y = 0.0
+		if fwd.length() < 0.01:
+			fwd = Vector3(0, 0, 1)
+		cam_from = focus + fwd.normalized() * 2.8 + Vector3(0, 0.35, 0)
+	elif game.player:
+		focus = game.player.position + Vector3(0, 1.1, 0)
+		cam_from = focus + Vector3(2.4, 0.6, 3.2)
+	game.set_meta("forest_cam", [cam_from, focus])
+	game.set_meta("forest_lock", true)
+	if str(game.get("shot_path")) != "":
+		get_tree().create_timer(0.8).timeout.connect(func():
+			if game.has_method("_take_shot"):
+				game._take_shot(str(game.shot_path), true)
+		)
 
 
 func _present_frame(frame: String) -> void:
@@ -466,6 +512,18 @@ func _mesh(parent: Node3D, key: String, node_name: String, at: Vector3, yaw: flo
 	return mi
 
 
+func _jones_say(text: String) -> void:
+	line_label.text = text
+	card.visible = true
+	if jones:
+		jones.set_talk("talk")
+
+
+func _jones_quiet() -> void:
+	if jones:
+		jones.set_talk("")
+
+
 func _spawn_jones() -> void:
 	jones = Player.new()
 	jones.name = "AgentJones"
@@ -476,7 +534,8 @@ func _spawn_jones() -> void:
 	if jones.has_method("setup"):
 		jones.setup()
 	if jones.has_method("apply_look"):
-		jones.apply_look({"body": 0, "tone": 2, "hair": 1, "hair_color": 1, "eyes": 2, "shirt_color": 8, "pants_color": 1})
+		# Blue shirt tint. The old wardrobe index wraps away, so pass a Color the Mixamo body can use.
+		jones.apply_look({"body": 0, "tone": 2, "hair": 1, "hair_color": 1, "eyes": 2, "shirt_color": 0, "pants_color": 1, "shirt_tint": Color(0.32, 0.52, 0.95)})
 	jones.position = CAMP + Vector3(2.3, 0, 0.7)
 	jones.rotation.y = atan2(-2.3, -0.7)
 	jones.visible = true

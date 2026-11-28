@@ -292,6 +292,7 @@ func say(id: String) -> void :
 		_say.offset_right = -40
 		_say.offset_top = -150
 		_say.offset_bottom = -48
+		_fit_say()
 		_say.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_say.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 		_say.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -303,7 +304,26 @@ func say(id: String) -> void :
 		_layer.add_child(_say)
 	_say.text = "%s: %s" % [Omj.NAME, str(Omj.LINES.get(id, ""))]
 	_say.visible = true
+	_fit_say()
 	_play_voice(id)
+
+
+func _fit_say() -> void:
+	if _say == null or main == null:
+		return
+	var sz: Vector2 = main.get_viewport().get_visible_rect().size
+	if sz.y > sz.x:
+		_say.offset_left = 16
+		_say.offset_right = -16
+		_say.offset_top = -220
+		_say.offset_bottom = -150
+		_say.add_theme_font_size_override("font_size", 18)
+	else:
+		_say.offset_left = 40
+		_say.offset_right = -40
+		_say.offset_top = -150
+		_say.offset_bottom = -48
+		_say.add_theme_font_size_override("font_size", 28)
 
 
 func dialogue_open() -> bool:

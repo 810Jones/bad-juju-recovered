@@ -8,7 +8,7 @@ extends RefCounted
 const WIDTH: = 1.8
 const Y: = 0.04
 const STEP: = 1.0
-const EDGE_DARK: = 0.72
+const EDGE_DARK: = 0.34
 const _ZONES: = preload("res://scripts/map/zones_v1.gd")
 
 
@@ -127,8 +127,14 @@ static func build(parent: Node3D, node_name: String, pts: PackedVector3Array) ->
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if line.size() >= 2:
 		mi.mesh = _ribbon(line)
-		var m: StandardMaterial3D = Cc0Surfaces.copy("dirt")
-		m.vertex_color_use_as_albedo = true
+		# The full dirt set is not in the project (only a web_1k copy), so copy("dirt")
+		# was a default white material. That read as a bright patch under the menu zombie.
+		var m: StandardMaterial3D = Cc0Surfaces.copy("forest_ground")
+		if m.albedo_texture == null:
+			m.albedo_color = Color(0.16, 0.11, 0.08)
+		else:
+			m.vertex_color_use_as_albedo = true
+			m.albedo_color = Color(0.4, 0.34, 0.28)
 		m.uv1_scale = Vector3.ONE / 2.2
 		m.roughness = 1.0
 		mi.material_override = m
@@ -192,7 +198,7 @@ static func _ribbon(line: PackedVector3Array) -> ArrayMesh:
 		mids.append(c)
 		rights.append(c + side * half)
 	var edge: = Color(EDGE_DARK, EDGE_DARK * 0.96, EDGE_DARK * 0.9)
-	var mid: = Color(1, 1, 1)
+	var mid: = Color(0.42, 0.36, 0.3)
 	for i in line.size() - 1:
 		for strip in [[lefts, mids, edge, mid], [mids, rights, mid, edge]]:
 			var p0: Vector3 = strip[0][i]

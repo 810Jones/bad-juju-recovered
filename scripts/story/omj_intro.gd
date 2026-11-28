@@ -631,9 +631,23 @@ func _make_button(text: String) -> Button:
 
 func _choice(text: String, cb: Callable) -> void :
 	var b: = _make_button(text)
-	b.pressed.connect(cb)
+	b.pressed.connect(func() -> void:
+		_gesture_player()
+		cb.call()
+	)
 	_choices.add_child(b)
 	_choices.columns = 1 if _choices.get_child_count() == 1 else 2
+
+
+func _gesture_player() -> void:
+	if main == null or main.player == null:
+		return
+	main.player.set_talk("talk")
+	var who: Node = main.player
+	get_tree().create_timer(2.4).timeout.connect(func() -> void:
+		if is_instance_valid(who):
+			who.set_talk("")
+	)
 
 
 func _clear_choices() -> void :
