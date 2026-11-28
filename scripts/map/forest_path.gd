@@ -129,8 +129,12 @@ static func build(parent: Node3D, node_name: String, pts: PackedVector3Array) ->
 		mi.mesh = _ribbon(line)
 		# The full dirt set is not in the project (only a web_1k copy), so copy("dirt")
 		# was a default white material. That read as a bright patch under the menu zombie.
-		var m: StandardMaterial3D = Cc0Surfaces.copy("forest_ground")
-		if m.albedo_texture == null:
+		# Poly Haven rocky_trail when present; the forest-ground copy below is the fallback.
+		var ph: StandardMaterial3D = EnvPolyhaven.trail_material()
+		var m: StandardMaterial3D = ph if ph else Cc0Surfaces.copy("forest_ground")
+		if ph:
+			pass
+		elif m.albedo_texture == null:
 			m.albedo_color = Color(0.16, 0.11, 0.08)
 		else:
 			m.vertex_color_use_as_albedo = true

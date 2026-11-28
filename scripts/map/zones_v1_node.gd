@@ -129,6 +129,8 @@ static func _make_noise() -> NoiseTexture2D:
 
 
 
+# Zone ground: one splat ShaderMaterial (map_ground_v1.gdshader) on three planes covering the forest
+# and swamp lane; bands come from world z. Poly Haven terrain layers are bound by EnvPolyhaven.
 func _ground() -> void :
 	var mat: = ShaderMaterial.new()
 	mat.shader = GROUND_SHADER
@@ -137,6 +139,7 @@ func _ground() -> void :
 		if t:
 			mat.set_shader_parameter(pair[0], t)
 	mat.set_shader_parameter("noise_tex", _noise)
+	EnvPolyhaven.apply_ground(mat)
 	mat.set_shader_parameter("borders", Vector4(Z.BORDERS[0], Z.BORDERS[1], Z.BORDERS[2], Z.BORDERS[3]))
 	mat.set_shader_parameter("blends", Vector4(Z.BLEND[0], Z.BLEND[1], Z.BLEND[2], Z.BLEND[3]))
 	mat.set_shader_parameter("barren_x_end", Z.BARREN.end.x)

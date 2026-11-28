@@ -11,6 +11,14 @@ uniform sampler2D tex_dead : source_color, filter_linear_mipmap_anisotropic, rep
 uniform sampler2D tex_moss : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tex_mud : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
+// Poly Haven forest splat (set by EnvPolyhaven.apply_ground): forest_ground_04 base, forest_leaves_04
+// drifts, moss patches (tex_moss), rocky_trail on slopes and worn spots. Off (ph_layers 0) keeps the old look.
+uniform sampler2D tex_leaves : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D tex_trail : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D nor_forest : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D nor_trail : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float ph_layers = 0.0;
+uniform vec4 tint_trail : source_color = vec4(0.6, 0.58, 0.52, 1.0);
 uniform vec4 borders = vec4(-118.0, -8.0, 22.0, 44.0);
 uniform vec4 blends = vec4(14.0, 10.0, 8.0, 8.0);
 uniform float barren_x_end = -250.0;
@@ -26,9 +34,11 @@ uniform vec4 tint_mud : source_color = vec4(0.55, 0.55, 0.47, 1.0);
 uniform vec4 water_col : source_color = vec4(0.05, 0.07, 0.065, 1.0);
 
 varying vec3 wpos;
+varying vec3 wnorm;
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wnorm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
 float hash(vec2 p) {
@@ -70,7 +80,23 @@ void fragment() {
 	vec3 moss = texture(tex_moss, uv * 1.13).rgb * tint_moss.rgb;
 	vec3 dead = texture(tex_dead, uv * 0.8).rgb * tint_dead.rgb;
 	vec3 mud = texture(tex_mud, uv * 0.9).rgb * tint_mud.rgb;
-	vec3 col = mix(forest, moss, 0.25) * wd + dead * wb + moss * wo + mix(moss, mud, 0.6) * wp + mud * wf;
+	vec3 forest_band = mix(forest, moss, 0.25);
+	float trail_w = 0.0;
+	vec3 nm = vec3(0.5, 0.5, 1.0);
+	if (ph_layers > 0.5) {
+		float n2 = texture(noise_tex, q * 0.031 + vec2(0.37, 0.11)).r;
+		float n3 = texture(noise_tex, q * 0.083 + vec2(0.71, 0.29)).r;
+		vec3 leaves = texture(tex_leaves, uv * 0.85).rgb * tint_forest.rgb;
+		vec3 trail = texture(tex_trail, uv * 0.7).rgb * tint_trail.rgb;
+		float leaf_w = smoothstep(0.45, 0.62, n2);
+		float moss_w = smoothstep(0.58, 0.72, n3) * (1.0 - leaf_w * 0.6);
+		float slope = 1.0 - clamp(wnorm.y, 0.0, 1.0);
+		trail_w = clamp(smoothstep(0.08, 0.3, slope) + smoothstep(0.66, 0.74, n) * 0.8, 0.0, 1.0);
+		forest_band = mix(mix(mix(forest, leaves, leaf_w), moss, moss_w), trail, trail_w);
+		dead = mix(dead, leaves * 0.75, 0.5);
+		nm = mix(texture(nor_forest, uv).rgb, texture(nor_trail, uv * 0.7).rgb, trail_w);
+	}
+	vec3 col = forest_band * wd + dead * wb + moss * wo + mix(moss, mud, 0.6) * wp + mud * wf;
 	float wet = clamp((0.15 * wd + 0.55 * wo + 0.85 * wp + wf + 0.1 * wb) * (0.45 + 0.55 * rain), 0.0, 1.0);
 	col *= mix(1.0, 0.58, wet);
 	float rough = mix(0.95, 0.5, wet);
@@ -91,5 +117,6 @@ void fragment() {
 	ALBEDO = col;
 	ROUGHNESS = rough;
 	SPECULAR = mix(0.4, 0.85, max(wet * 0.6, puddle));
-	NORMAL_MAP = vec3(clamp(0.5 + rip.x * 0.35, 0.0, 1.0), clamp(0.5 + rip.y * 0.35, 0.0, 1.0), 1.0);
+	nm = mix(vec3(0.5, 0.5, 1.0), nm, clamp(wd + wb, 0.0, 1.0) * (1.0 - puddle));
+	NORMAL_MAP = vec3(clamp(nm.x + rip.x * 0.35, 0.0, 1.0), clamp(nm.y + rip.y * 0.35, 0.0, 1.0), nm.z);
 }

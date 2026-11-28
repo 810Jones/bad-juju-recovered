@@ -1,0 +1,940 @@
+{
+ "generated": "2026-11-28",
+ "license": "All meshes/textures/sky are from the Poly Haven pine & fir forest scene pack (Poly Haven assets are CC0). The pack contains no non-CC0 assets that I could identify, but I only verified by file names/scene contents, not by Poly Haven asset pages. Please re-confirm against polyhaven.com if redistributing separately.",
+ "conventions": {
+  "up": "Y-up (glTF), Godot-ready",
+  "units": "metres",
+  "origin": "base of object at (0,0,0), xz-centred (trees: origin at trunk base as in source)",
+  "glb": "geometry+UV only, NO embedded textures, material names map to textures below",
+  "uv": "glTF UV0",
+  "normal_maps": "OpenGL (+Y) as in Godot",
+  "cards": "foliage cards are 2 crossed quads per twig (baked from the real twig meshes with the source alpha textures)"
+ },
+ "trees": {
+  "pine_a": {
+   "source_object": "pine_02",
+   "species": "pine",
+   "lods": [
+    {
+     "file": "glb/pine_a_lod0.glb",
+     "tris": 17416,
+     "trunk_tris": 5998,
+     "bark_tris": 6998,
+     "card_tris": 4420,
+     "cards": 2210,
+     "skipped_twigs": 0,
+     "mb": 0.649,
+     "materials": [
+      "pine_trunk_02",
+      "pine_bark",
+      "pine_foliage_cards"
+     ]
+    },
+    {
+     "file": "glb/pine_a_lod1.glb",
+     "tris": 3238,
+     "trunk_tris": 1498,
+     "bark_tris": 0,
+     "card_tris": 1740,
+     "cards": 870,
+     "skipped_twigs": 0,
+     "mb": 0.167,
+     "materials": [
+      "pine_trunk_02",
+      "pine_bark",
+      "pine_foliage_cards"
+     ]
+    },
+    {
+     "file": "glb/pine_a_lod2.glb",
+     "tris": 841,
+     "trunk_tris": 349,
+     "bark_tris": 0,
+     "card_tris": 492,
+     "cards": 246,
+     "skipped_twigs": 0,
+     "mb": 0.049,
+     "materials": [
+      "pine_trunk_02",
+      "pine_bark",
+      "pine_foliage_cards"
+     ]
+    }
+   ],
+   "note": "scots pine 14.2 m (source pine_02), trunk tex pine_trunk_02",
+   "height_m": 14.24
+  },
+  "pine_b": {
+   "source_object": "pine_03",
+   "species": "pine",
+   "lods": [
+    {
+     "file": "glb/pine_b_lod0.glb",
+     "tris": 19198,
+     "trunk_tris": 6000,
+     "bark_tris": 6998,
+     "card_tris": 6200,
+     "cards": 3100,
+     "skipped_twigs": 0,
+     "mb": 0.781,
+     "materials": [
+      "pine_trunk_03",
+      "pine_bark",
+      "pine_foliage_cards"
+     ]
+    },
+    {
+     "file": "glb/pine_b_lod1.glb",
+     "tris": 3947,
+     "trunk_tris": 1499,
+     "bark_tris": 0,
+     "card_tris": 2448,
+     "cards": 1224,
+     "skipped_twigs": 0,
+     "mb": 0.214,
+     "materials": [
+      "pine_trunk_03",
+      "pine_bark",
+      "pine_foliage_cards"
+     ]
+    },
+    {
+     "file": "glb/pine_b_lod2.glb",
+     "tris": 1022,
+     "trunk_tris": 350,
+     "bark_tris": 0,
+     "card_tris": 672,
+     "cards": 336,
+     "skipped_twigs": 0,
+     "mb": 0.061,
+     "materials": [
+      "pine_trunk_03",
+      "pine_bark",
+      "pine_foliage_cards"
+     ]
+    }
+   ],
+   "note": "scots pine 17.5 m (source pine_03), trunk tex pine_trunk_03",
+   "height_m": 17.5
+  },
+  "fir_a": {
+   "source_object": "silver_fir_01",
+   "species": "fir",
+   "lods": [
+    {
+     "file": "glb/fir_a_lod0.glb",
+     "tris": 22374,
+     "trunk_tris": 6000,
+     "bark_tris": 9618,
+     "card_tris": 6756,
+     "cards": 3378,
+     "skipped_twigs": 0,
+     "mb": 0.906,
+     "materials": [
+      "pine_trunk_01",
+      "fir_bark",
+      "fir_foliage_cards"
+     ]
+    },
+    {
+     "file": "glb/fir_a_lod1.glb",
+     "tris": 4132,
+     "trunk_tris": 1500,
+     "bark_tris": 0,
+     "card_tris": 2632,
+     "cards": 1316,
+     "skipped_twigs": 0,
+     "mb": 0.231,
+     "materials": [
+      "pine_trunk_01",
+      "fir_bark",
+      "fir_foliage_cards"
+     ]
+    },
+    {
+     "file": "glb/fir_a_lod2.glb",
+     "tris": 1121,
+     "trunk_tris": 349,
+     "bark_tris": 0,
+     "card_tris": 772,
+     "cards": 386,
+     "skipped_twigs": 0,
+     "mb": 0.069,
+     "materials": [
+      "pine_trunk_01",
+      "fir_bark",
+      "fir_foliage_cards"
+     ]
+    }
+   ],
+   "note": "silver fir 18.9 m (source silver_fir_01), trunk tex pine_trunk_01 + fir_bark",
+   "height_m": 18.92
+  }
+ },
+ "props": {
+  "rock_a": {
+   "note": "hand-placed rock b (scale as placed in showcase), set_01 textures",
+   "lods": [
+    {
+     "file": "glb/rock_a_lod0.glb",
+     "tris": 3000,
+     "mb": 0.081,
+     "source_object": "rock_moss_hand_placed_02",
+     "dims_m": [
+      1.395,
+      1.715,
+      0.663
+     ],
+     "material": "rock_moss_set_01"
+    },
+    {
+     "file": "glb/rock_a_lod1.glb",
+     "tris": 600,
+     "mb": 0.022,
+     "source_object": "rock_moss_hand_placed_02",
+     "dims_m": [
+      1.395,
+      1.715,
+      0.663
+     ],
+     "material": "rock_moss_set_01"
+    }
+   ]
+  },
+  "rock_b": {
+   "note": "set_02 rock13 scaled x3 (similar to showcase hand-placed scale)",
+   "lods": [
+    {
+     "file": "glb/rock_b_lod0.glb",
+     "tris": 2500,
+     "mb": 0.061,
+     "source_object": "rock_moss_set_02_rock13_lod0",
+     "dims_m": [
+      1.395,
+      0.759,
+      0.838
+     ],
+     "material": "rock_moss_set_02"
+    },
+    {
+     "file": "glb/rock_b_lod1.glb",
+     "tris": 500,
+     "mb": 0.015,
+     "source_object": "rock_moss_set_02_rock13_lod1",
+     "dims_m": [
+      1.401,
+      0.763,
+      0.837
+     ],
+     "material": "rock_moss_set_02"
+    }
+   ]
+  },
+  "fern": {
+   "note": "fern_02_b, native size (~0.4 m)",
+   "lods": [
+    {
+     "file": "glb/fern_lod0.glb",
+     "tris": 2384,
+     "mb": 0.069,
+     "source_object": "fern_02_b_lod0",
+     "dims_m": [
+      0.436,
+      0.394,
+      0.189
+     ],
+     "material": "fern_02"
+    },
+    {
+     "file": "glb/fern_lod1.glb",
+     "tris": 238,
+     "mb": 0.011,
+     "source_object": "fern_02_b_lod1",
+     "dims_m": [
+      0.438,
+      0.381,
+      0.19
+     ],
+     "material": "fern_02"
+    }
+   ]
+  },
+  "grass": {
+   "note": "grass_medium_01 large_a clump, native size (~0.3 m)",
+   "lods": [
+    {
+     "file": "glb/grass_lod0.glb",
+     "tris": 2301,
+     "mb": 0.098,
+     "source_object": "grass_medium_01_large_a_lod1",
+     "dims_m": [
+      0.327,
+      0.332,
+      0.145
+     ],
+     "material": "grass_medium_01"
+    },
+    {
+     "file": "glb/grass_lod1.glb",
+     "tris": 600,
+     "mb": 0.034,
+     "source_object": "grass_medium_01_large_a_lod1",
+     "dims_m": [
+      0.327,
+      0.332,
+      0.145
+     ],
+     "material": "grass_medium_01"
+    }
+   ]
+  },
+  "roots": {
+   "note": "tree_roots_a, native size (~1.1 m)",
+   "lods": [
+    {
+     "file": "glb/roots_lod0.glb",
+     "tris": 3499,
+     "mb": 0.158,
+     "source_object": "tree_roots_a_lod0",
+     "dims_m": [
+      1.081,
+      0.547,
+      0.088
+     ],
+     "material": "tree_roots_01"
+    },
+    {
+     "file": "glb/roots_lod1.glb",
+     "tris": 900,
+     "mb": 0.054,
+     "source_object": "tree_roots_a_lod0",
+     "dims_m": [
+      1.081,
+      0.547,
+      0.088
+     ],
+     "material": "tree_roots_01"
+    }
+   ]
+  },
+  "dead_tree": {
+   "note": "fallen dead tree trunk (3.2 m), native size",
+   "lods": [
+    {
+     "file": "glb/dead_tree_lod0.glb",
+     "tris": 6000,
+     "mb": 0.253,
+     "source_object": "dead_tree_lod0",
+     "dims_m": [
+      3.21,
+      0.317,
+      0.306
+     ],
+     "material": "dead_tree"
+    },
+    {
+     "file": "glb/dead_tree_lod1.glb",
+     "tris": 1500,
+     "mb": 0.077,
+     "source_object": "dead_tree_lod0",
+     "dims_m": [
+      3.21,
+      0.317,
+      0.306
+     ],
+     "material": "dead_tree"
+    }
+   ]
+  },
+  "ruin_02": {
+   "note": "ruin piece 02 at showcase scale (OPTIONAL, ~15 m)",
+   "lods": [
+    {
+     "file": "glb/ruin_02_lod0.glb",
+     "tris": 11999,
+     "mb": 0.47,
+     "source_object": "montaigle_ruins_02",
+     "dims_m": [
+      15.514,
+      11.534,
+      12.627
+     ],
+     "material": "montaigle_ruins_02"
+    },
+    {
+     "file": "glb/ruin_02_lod1.glb",
+     "tris": 3000,
+     "mb": 0.144,
+     "source_object": "montaigle_ruins_02",
+     "dims_m": [
+      15.514,
+      11.534,
+      12.627
+     ],
+     "material": "montaigle_ruins_02"
+    }
+   ]
+  }
+ },
+ "materials": {
+  "pine_bark": {
+   "diff": {
+    "file": "textures/pine_bark_diff.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "RGB",
+    "mb": 0.252
+   },
+   "nor_gl": {
+    "file": "textures/pine_bark_nor_gl.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "RGB",
+    "mb": 0.397
+   },
+   "rough": {
+    "file": "textures/pine_bark_rough.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "L",
+    "mb": 0.177,
+    "rough_mean": 0.773,
+    "rough_std": 0.029,
+    "near_constant": true
+   }
+  },
+  "fir_bark": {
+   "diff": {
+    "file": "textures/fir_bark_diff.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "RGB",
+    "mb": 0.292
+   },
+   "nor_gl": {
+    "file": "textures/fir_bark_nor_gl.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "RGB",
+    "mb": 0.473
+   },
+   "rough": {
+    "file": "textures/fir_bark_rough.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "L",
+    "mb": 0.126,
+    "rough_mean": 0.922,
+    "rough_std": 0.017,
+    "near_constant": true
+   }
+  },
+  "pine_trunk_01": {
+   "diff": {
+    "file": "textures/pine_trunk_01_diff.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "RGB",
+    "mb": 0.288
+   },
+   "nor_gl": {
+    "file": "textures/pine_trunk_01_nor_gl.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "RGB",
+    "mb": 0.435
+   },
+   "rough": {
+    "file": "textures/pine_trunk_01_rough.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "L",
+    "mb": 0.19,
+    "rough_mean": 0.864,
+    "rough_std": 0.072,
+    "near_constant": false
+   }
+  },
+  "pine_trunk_02": {
+   "diff": {
+    "file": "textures/pine_trunk_02_diff.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "RGB",
+    "mb": 0.237
+   },
+   "nor_gl": {
+    "file": "textures/pine_trunk_02_nor_gl.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "RGB",
+    "mb": 0.4
+   },
+   "rough": {
+    "file": "textures/pine_trunk_02_rough.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "L",
+    "mb": 0.175,
+    "rough_mean": 0.838,
+    "rough_std": 0.052,
+    "near_constant": false
+   }
+  },
+  "pine_trunk_03": {
+   "diff": {
+    "file": "textures/pine_trunk_03_diff.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "RGB",
+    "mb": 0.288
+   },
+   "nor_gl": {
+    "file": "textures/pine_trunk_03_nor_gl.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "RGB",
+    "mb": 0.472
+   },
+   "rough": {
+    "file": "textures/pine_trunk_03_rough.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "L",
+    "mb": 0.221,
+    "rough_mean": 0.808,
+    "rough_std": 0.066,
+    "near_constant": false
+   }
+  },
+  "rock_moss_set_01": {
+   "diff": {
+    "file": "textures/rock_moss_set_01_diff.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "RGB",
+    "mb": 0.197
+   },
+   "nor_gl": {
+    "file": "textures/rock_moss_set_01_nor_gl.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "RGB",
+    "mb": 0.277
+   },
+   "rough": {
+    "file": "textures/rock_moss_set_01_rough.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "L",
+    "mb": 0.077,
+    "rough_mean": 0.569,
+    "rough_std": 0.404,
+    "near_constant": false
+   }
+  },
+  "rock_moss_set_02": {
+   "diff": {
+    "file": "textures/rock_moss_set_02_diff.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "RGB",
+    "mb": 0.228
+   },
+   "nor_gl": {
+    "file": "textures/rock_moss_set_02_nor_gl.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "RGB",
+    "mb": 0.35
+   },
+   "rough": {
+    "file": "textures/rock_moss_set_02_rough.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "L",
+    "mb": 0.15,
+    "rough_mean": 0.678,
+    "rough_std": 0.375,
+    "near_constant": false
+   }
+  },
+  "tree_roots_01": {
+   "diff": {
+    "file": "textures/tree_roots_01_diff.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "RGB",
+    "mb": 0.226
+   },
+   "nor_gl": {
+    "file": "textures/tree_roots_01_nor_gl.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "RGB",
+    "mb": 0.497
+   },
+   "rough": {
+    "file": "textures/tree_roots_01_rough.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "L",
+    "mb": 0.112,
+    "rough_mean": 0.91,
+    "rough_std": 0.021,
+    "near_constant": true
+   }
+  },
+  "dead_tree": {
+   "diff": {
+    "file": "textures/dead_tree_diff.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "RGB",
+    "mb": 0.186
+   },
+   "nor_gl": {
+    "file": "textures/dead_tree_nor_gl.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "RGB",
+    "mb": 0.411
+   },
+   "rough": {
+    "file": "textures/dead_tree_rough.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "L",
+    "mb": 0.103,
+    "rough_mean": 0.924,
+    "rough_std": 0.025,
+    "near_constant": true
+   }
+  },
+  "montaigle_ruins_02": {
+   "diff": {
+    "file": "textures/montaigle_ruins_02_diff.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "RGB",
+    "mb": 0.223
+   },
+   "nor_gl": {
+    "file": "textures/montaigle_ruins_02_nor_gl.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "RGB",
+    "mb": 0.395
+   },
+   "rough": {
+    "file": "textures/montaigle_ruins_02_rough.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "L",
+    "mb": 0.094,
+    "rough_mean": 0.944,
+    "rough_std": 0.029,
+    "near_constant": true
+   }
+  },
+  "pine_foliage_cards": {
+   "diff_alpha": {
+    "file": "textures/pine_twig_atlas.png",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "RGBA",
+    "mb": 1.316
+   },
+   "alpha_mode": "MASK cutoff ~0.4 (or alpha-hash); double-sided; no normal/rough; baked twig cards"
+  },
+  "fir_foliage_cards": {
+   "diff_alpha": {
+    "file": "textures/fir_twig_atlas.png",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "RGBA",
+    "mb": 0.718
+   },
+   "alpha_mode": "MASK cutoff ~0.4 (or alpha-hash); double-sided; no normal/rough; baked twig cards"
+  },
+  "fern_02": {
+   "diff_alpha": {
+    "file": "textures/fern_02_diff_alpha.png",
+    "size": [
+     512,
+     512
+    ],
+    "mode": "RGBA",
+    "mb": 0.137
+   },
+   "nor_gl": {
+    "file": "textures/fern_02_nor_gl.jpg",
+    "size": [
+     512,
+     512
+    ],
+    "mode": "RGB",
+    "mb": 0.036
+   },
+   "rough": {
+    "file": "textures/fern_02_rough.jpg",
+    "size": [
+     512,
+     512
+    ],
+    "mode": "L",
+    "mb": 0.001,
+    "rough_mean": 1.0,
+    "rough_std": 0.0,
+    "near_constant": true
+   },
+   "alpha_mode": "MASK cutoff ~0.5; double-sided"
+  },
+  "grass_medium_01": {
+   "diff_alpha": {
+    "file": "textures/grass_medium_01_diff_alpha.png",
+    "size": [
+     512,
+     512
+    ],
+    "mode": "RGBA",
+    "mb": 0.297
+   },
+   "nor_gl": {
+    "file": "textures/grass_medium_01_nor_gl.jpg",
+    "size": [
+     512,
+     512
+    ],
+    "mode": "RGB",
+    "mb": 0.11
+   },
+   "rough": {
+    "file": "textures/grass_medium_01_rough.jpg",
+    "size": [
+     512,
+     512
+    ],
+    "mode": "L",
+    "mb": 0.004,
+    "rough_mean": 0.997,
+    "rough_std": 0.051,
+    "near_constant": false
+   },
+   "alpha_mode": "MASK cutoff ~0.5; double-sided"
+  }
+ },
+ "terrain_splat_textures": {
+  "forest_ground_04": {
+   "diff": {
+    "file": "textures/terrain_forest_ground_04_diff.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "RGB",
+    "mb": 0.444
+   },
+   "nor_gl": {
+    "file": "textures/terrain_forest_ground_04_nor_gl.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "RGB",
+    "mb": 0.589
+   },
+   "rough": {
+    "file": "textures/terrain_forest_ground_04_rough.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "L",
+    "mb": 0.187,
+    "rough_mean": 0.9,
+    "rough_std": 0.032,
+    "near_constant": false
+   }
+  },
+  "forest_leaves_04": {
+   "diff": {
+    "file": "textures/terrain_forest_leaves_04_diff.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "RGB",
+    "mb": 0.484
+   },
+   "nor_gl": {
+    "file": "textures/terrain_forest_leaves_04_nor_gl.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "RGB",
+    "mb": 0.706
+   },
+   "rough": {
+    "file": "textures/terrain_forest_leaves_04_rough.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "L",
+    "mb": 0.004,
+    "rough_mean": 1.0,
+    "rough_std": 0.0,
+    "near_constant": true
+   }
+  },
+  "rocky_trail": {
+   "diff": {
+    "file": "textures/terrain_rocky_trail_diff.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "RGB",
+    "mb": 0.41
+   },
+   "nor_gl": {
+    "file": "textures/terrain_rocky_trail_nor_gl.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "RGB",
+    "mb": 0.638
+   },
+   "rough": {
+    "file": "textures/terrain_rocky_trail_rough.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "L",
+    "mb": 0.004,
+    "rough_mean": 1.0,
+    "rough_std": 0.0,
+    "near_constant": true
+   }
+  },
+  "grass_medium_01": {
+   "diff": {
+    "file": "textures/terrain_grass_medium_01_diff.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "RGB",
+    "mb": 0.177
+   },
+   "nor_gl": {
+    "file": "textures/terrain_grass_medium_01_nor_gl.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "RGB",
+    "mb": 0.411
+   },
+   "rough": {
+    "file": "textures/terrain_grass_medium_01_rough.jpg",
+    "size": [
+     1024,
+     1024
+    ],
+    "mode": "L",
+    "mb": 0.01,
+    "rough_mean": 0.997,
+    "rough_std": 0.052,
+    "near_constant": false
+   }
+  },
+  "_note": "Poly Haven pack has no tileable grass ground texture; terrain_grass_medium_01 is the grass-clump diffuse (opaque RGB, background colour included) and tiles poorly: consider forest_ground_04 + moss or a different grass-ground. nor_gl = OpenGL normal (Godot default, no green flip)."
+ },
+ "sky": [
+  {
+   "file": "sky/sky_1024x512.exr",
+   "mb": 1.33
+  },
+  {
+   "file": "sky/sky_2048x1024.exr",
+   "mb": 4.85
+  }
+ ],
+ "totals": {
+  "glb_mb": 4.67,
+  "textures_jpg_png_mb": 14.63,
+  "sky_2048_mb": 4.85,
+  "sum_mb": 24.16,
+  "est_godot_vram_import_mb_per_format": 63.6,
+  "note": "Texture MB above is source-file size. Godot imports to VRAM-compressed .ctex, ~1.4 MB per 1024x1024 and ~0.35 MB per 512x512 per compression format (S3TC and ETC2 are both embedded if both enabled), regardless of JPG size. The pck cost is estimated from est_godot_vram_import_mb_per_format. To cut: drop *_rough (many near-constant: use a constant roughness), skip ruin_02, use 512 for terrain/trunks, use sky_1024x512."
+ }
+}

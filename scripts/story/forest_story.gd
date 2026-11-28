@@ -536,8 +536,9 @@ func _spawn_jones() -> void:
 	if jones.has_method("apply_look"):
 		# Blue shirt tint. The old wardrobe index wraps away, so pass a Color the Mixamo body can use.
 		jones.apply_look({"body": 0, "tone": 2, "hair": 1, "hair_color": 1, "eyes": 2, "shirt_color": 0, "pants_color": 1, "shirt_tint": Color(0.32, 0.52, 0.95)})
-	jones.position = CAMP + Vector3(2.3, 0, 0.7)
-	jones.rotation.y = atan2(-2.3, -0.7)
+	# Beside the fire pit (pit centre is CAMP + (1.7, 0, 0.5)), outside the log seats, facing the fire.
+	jones.position = CAMP + Vector3(4.6, 0, 0.2)
+	jones.rotation.y = atan2(-2.9, 0.3)
 	jones.visible = true
 
 

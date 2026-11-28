@@ -136,12 +136,27 @@ static func _keepouts() -> Array:
 
 
 
-# Old pine grid, undergrowth, and forest-floor patch. The patch follows the shrunk forest rect.
+# Pine grid points, undergrowth, and forest-floor patch. The patch follows the shrunk forest rect.
+# With the Poly Haven set present (EnvPolyhaven) the trees, ring, ground cover and floor use it;
+# otherwise the old fir/bush build below runs unchanged. Rollback: git tag pre-polyhaven-world.
 static func build_forest(world: World) -> Node3D:
 	var root: = Node3D.new()
 	root.name = "DeepForest"
 	var pts: = forest_points(world)
 	_trees(root, pts, "pine")
+	if EnvPolyhaven.available():
+		var belt_ph: Rect2 = Expansions.REGIONS["forest"]
+		var ring: = EnvPolyhaven.ring_points(belt_ph)
+		root.set_meta("ph_trees", EnvPolyhaven.plant_trees(root, pts, ring))
+		root.set_meta("ph_ring", ring.size())
+		var keep: = _keepouts()
+		root.set_meta("ph_cover", EnvPolyhaven.plant_cover(root, pts, func(x: float, z: float) -> bool:
+			return _forest_ok(world, keep, x, z)))
+		_ph_floor(root, belt_ph.grow(EnvPolyhaven.RING_OUT))
+		root.add_child(EnvForestLoot.build(world, pts))
+		root.set_meta("tree_count", pts.size())
+		root.set_meta("trees", pts)
+		return root
 
 	var rng: = RandomNumberGenerator.new()
 	rng.seed = SEED + 10
@@ -272,6 +287,7 @@ static func build_swamp(_world: World) -> Node3D:
 
 
 
+# Trunk colliders (cylinders on layer 1) for every point, then the tree meshes by kind.
 static func _trees(root: Node3D, pts: Array[Vector3], kind: String) -> void :
 	var trunks: Array[Transform3D] = []
 	var crowns_a: Array[Transform3D] = []
@@ -305,7 +321,9 @@ static func _trees(root: Node3D, pts: Array[Vector3], kind: String) -> void :
 		body.add_child(shape)
 	root.add_child(body)
 
-
+	# Forest pines: colliders above, meshes come from EnvPolyhaven in build_forest.
+	if kind == "pine" and EnvPolyhaven.available():
+		return
 	if _model_trees(root, pts, kind):
 		return
 	var bark: = Color("3b2c20") if kind != "cypress" else Color("4a4538")
@@ -417,6 +435,33 @@ static func _sphere(r: float, c: Color) -> SphereMesh:
 	return sm
 
 
+
+
+# Forest floor under the zone ground: same splat shader as ZonesV1Node, so east of the zone planes
+# and under the ring the Poly Haven layers continue without a seam.
+static func _ph_floor(root: Node3D, r: Rect2) -> void :
+	var zs: GDScript = preload("res://scripts/map/zones_v1_node.gd")
+	var Z: = preload("res://scripts/map/zones_v1.gd")
+	var mat: = ShaderMaterial.new()
+	mat.shader = preload("res://scripts/map/map_ground_v1.gdshader")
+	mat.set_shader_parameter("tex_dead", EnvAssets.texture("scorched"))
+	mat.set_shader_parameter("tex_mud", EnvAssets.texture("mud"))
+	mat.set_shader_parameter("noise_tex", zs._make_noise())
+	mat.set_shader_parameter("borders", Vector4(Z.BORDERS[0], Z.BORDERS[1], Z.BORDERS[2], Z.BORDERS[3]))
+	mat.set_shader_parameter("blends", Vector4(Z.BLEND[0], Z.BLEND[1], Z.BLEND[2], Z.BLEND[3]))
+	mat.set_shader_parameter("barren_x_end", Z.BARREN.end.x)
+	mat.set_shader_parameter("barren_x_start", Z.BARREN.position.x)
+	mat.set_shader_parameter("barren_x_blend", Z.BARREN_X_BLEND)
+	EnvPolyhaven.apply_ground(mat)
+	var mi: = MeshInstance3D.new()
+	var pm: = PlaneMesh.new()
+	pm.size = r.size
+	mi.mesh = pm
+	mi.material_override = mat
+	mi.position = Vector3(r.get_center().x, 0.003, r.get_center().y)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.name = "PH_ForestFloor"
+	root.add_child(mi)
 
 
 static func _tex_patch(root: Node3D, r: Rect2, tex: String, tile: float, tint: Color, fallback: Color, y: float) -> void :
