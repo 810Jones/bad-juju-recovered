@@ -265,8 +265,7 @@ static func apply_ground(mat: ShaderMaterial) -> void:
 	mat.set_shader_parameter("ph_layers", 1.0 if all else 0.0)
 
 
-# Rocky trail material for the forest path ribbon. The ribbon mesh has no UVs, so map it
-# with world triplanar (forest_path.gd sets uv1_scale to 1/2.2 m).
+# Rocky trail StandardMaterial (kept for reuse; the forest path ribbon is no longer drawn).
 static func trail_material() -> StandardMaterial3D:
 	var d: = _tex("terrain_rocky_trail_diff.jpg")
 	if d == null:

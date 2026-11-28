@@ -39,7 +39,9 @@ static func ensure_play(game: Node) -> Node3D:
 			if pts.is_empty() or pts[pts.size() - 1].distance_to(q) > 0.3:
 				pts.append(Vector3(q.x, 0.0, q.z))
 	_camp_dressing(w)
-	return build(w, "ForestPath", pts)
+	# The visible dirt/rocky trail strip is gone (the black slab by the fire pit).
+	# Callers still get a ForestPath node so later lookups stay valid.
+	return _empty(w, "ForestPath", pts)
 
 
 
@@ -116,35 +118,22 @@ static func ensure_menu(game: Node) -> Node3D:
 
 		var wob: = sin(t * PI * 2.0) * 0.6 * (1.0 - t)
 		pts.append(start.lerp(end, t) + right * wob)
-	return build(w, "ForestPathMenu", pts)
+	return _empty(w, "ForestPathMenu", pts)
 
+
+
+# Named node only: no ribbon mesh. Path points stay on the node if something later needs them.
+static func _empty(parent: Node3D, node_name: String, pts: PackedVector3Array) -> Node3D:
+	var n: = Node3D.new()
+	n.name = node_name
+	n.set_meta("points", pts.size())
+	n.set_meta("path", pts)
+	parent.add_child(n)
+	return n
 
 
 static func build(parent: Node3D, node_name: String, pts: PackedVector3Array) -> Node3D:
-	var line: = _smooth(_resample(pts, STEP))
-	var mi: = MeshInstance3D.new()
-	mi.name = node_name
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	if line.size() >= 2:
-		mi.mesh = _ribbon(line)
-		# The full dirt set is not in the project (only a web_1k copy), so copy("dirt")
-		# was a default white material. That read as a bright patch under the menu zombie.
-		# Poly Haven rocky_trail when present; the forest-ground copy below is the fallback.
-		var ph: StandardMaterial3D = EnvPolyhaven.trail_material()
-		var m: StandardMaterial3D = ph if ph else Cc0Surfaces.copy("forest_ground")
-		if ph:
-			pass
-		elif m.albedo_texture == null:
-			m.albedo_color = Color(0.16, 0.11, 0.08)
-		else:
-			m.vertex_color_use_as_albedo = true
-			m.albedo_color = Color(0.4, 0.34, 0.28)
-		m.uv1_scale = Vector3.ONE / 2.2
-		m.roughness = 1.0
-		mi.material_override = m
-	mi.set_meta("points", line.size())
-	parent.add_child(mi)
-	return mi
+	return _empty(parent, node_name, pts)
 
 
 static func _resample(pts: PackedVector3Array, step: float) -> PackedVector3Array:
