@@ -74,6 +74,7 @@ Rollback: `git checkout pre-polyhaven-world` (tag on 47880bc, the commit before 
 - Ground: `map_ground_v1.gdshader` gets a Poly Haven splat when `ph_layers` is 1 (forest_ground_04 base, forest_leaves_04 drifts, moss patches, rocky_trail on slopes/worn spots, base and trail normals). The forest patch outside the zone planes uses the same shader (`EnvNature._ph_floor`). The visible forest path ribbon is not drawn (`forest_path.gd` still runs camp dressing and leaves an empty ForestPath / ForestPathMenu node so callers stay valid).
 - Sky: `EnvFx` uses a `PanoramaSkyMaterial` on the EXR. Brightness follows the weather sky colour and drops at night; fog sky affect 0.5.
 - Agent Jones now stands beside the fire pit at `CAMP + (4.6, 0, 0.2)`, facing it.
+- Play-camera forest pipelines (tree LODs, splat, foliage cards) are warmed behind the loading screen (`Main._warm_play_forest`), not on the first pull-back after the Agent Jones talk. That talk still fades to black, snaps the play camera, and fades up. The placeholder green moss-trunk cylinders (`MossTrunks` in `zones_v1_node.gd`) are not placed while the Poly Haven trees are present.
 - Shots: `tools/forest_shots.gd` (BJ_SHOT=<prefix>, BJ_STORY=1). The software-GL render shows play prims about 1.1M vs 0.42M before (fps numbers there are meaningless). Check fps on a phone.
 
 ## Open items

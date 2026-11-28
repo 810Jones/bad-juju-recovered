@@ -230,16 +230,44 @@ func _choose(id: String) -> void:
 		_jones_say(str(lines.get("fists", "")))
 	_clear_choices()
 	choice_box.visible = false
-	var tw: = create_tween()
-	tw.tween_interval(1.2)
-	tw.tween_callback(func():
-		card.visible = false
-		_jones_quiet()
-		game.remove_meta("forest_lock")
-		game.remove_meta("forest_cam")
-		_set_step("generator")
-		_save()
-	)
+	# Fade to black, snap the play camera, then fade up so the pull-back does not hitch or pop.
+	# _choose is started from Button.pressed, which keeps this coroutine running.
+	await get_tree().create_timer(1.2).timeout
+	await _release_to_play()
+
+
+# After the Agent Jones choice: keep the screen black until the play camera has drawn a
+# few frames (pipelines were warmed during load). Story lines and choices are unchanged.
+func _release_to_play() -> void:
+	var t0: = Time.get_ticks_msec()
+	if fade:
+		fade.visible = true
+		fade.color = Color(0, 0, 0, 0)
+		var tw: = create_tween()
+		tw.tween_property(fade, "color:a", 1.0, 0.2)
+		await tw.finished
+	card.visible = false
+	_jones_quiet()
+	game.remove_meta("forest_cam")
+	if game.has_method("_frame_camera"):
+		game._frame_camera("play")
+	if game.get("camera") and game.get("cam_pos") != null:
+		game.camera.position = game.cam_pos
+		game.cam_look = game.cam_target
+		game.camera.look_at(game.cam_look)
+	if game.has_method("_warm_play_forest"):
+		await game._warm_play_forest()
+	for _i in 4:
+		await get_tree().process_frame
+	print("forest_story: release_to_play %d ms" % (Time.get_ticks_msec() - t0))
+	if fade:
+		var tw2: = create_tween()
+		tw2.tween_property(fade, "color:a", 0.0, 0.3)
+		await tw2.finished
+		fade.visible = false
+	game.remove_meta("forest_lock")
+	_set_step("generator")
+	_save()
 
 
 func _show_step(step: String) -> void:

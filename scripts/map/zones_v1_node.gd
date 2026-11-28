@@ -524,7 +524,9 @@ func _overgrown(world: Node, cap: Dictionary) -> void :
 	sleeve.material = sm
 	if not vines.is_empty():
 		_multi(self, vine, vines, "Vines", float(cap.vis_vines))
-	if not moss.is_empty():
+	# Plain green cylinders wrapped on trunks. Skip them when the Poly Haven trees are in:
+	# they read as a stray post under trees near camp.
+	if not moss.is_empty() and not EnvPolyhaven.available():
 		_multi(self, sleeve, moss, "MossTrunks", float(cap.vis_vines))
 	var bush: = EnvAssets.tinted("nature/plant_bushLarge", Color(0.32, 0.46, 0.26))
 	if bush == null:

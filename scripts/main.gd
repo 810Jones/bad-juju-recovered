@@ -673,6 +673,32 @@ func _collect_res(dir: String, out: PackedStringArray) -> void:
 	da.list_dir_end()
 
 
+# Play-camera forest pipelines, spread over frames. Safe to call more than once.
+func _warm_play_forest() -> void:
+	if bool(get_meta("play_forest_warmed", false)):
+		return
+	if world == null or camera == null or env == null or player == null:
+		return
+	set_meta("play_forest_warmed", true)
+	var p: Vector3 = player.position
+	_frame_camera("play")
+	var eye: Vector3 = cam_pos
+	var look: Vector3 = cam_target
+	if eye.distance_squared_to(look) < 0.0001:
+		eye = p + Vector3(6.0, 4.5, 7.0)
+		look = p + Vector3(0, 1.4, 0)
+	var t0: = Time.get_ticks_msec()
+	var dir: Vector3 = look - eye
+	var play_view: = Transform3D(Basis.looking_at(dir), eye)
+	# Nearby play orbit first, then a wider view so mid/far tree LODs compile too.
+	await world.warm_pipelines(play_view, camera.fov, get_viewport(), env, 160.0, true, 8)
+	var wide_eye: = p + Vector3(24, 26, 34)
+	var wide_look: = p + Vector3(-45, 2, -30)
+	var wide_view: = Transform3D(Basis.looking_at(wide_look - wide_eye), wide_eye)
+	await world.warm_pipelines(wide_view, camera.fov, get_viewport(), env, 220.0, true, 8)
+	print("load: play forest warm-up %d ms" % (Time.get_ticks_msec() - t0))
+
+
 # Full pipeline warm-up. Runs on the menu and always finishes; gameplay waits for it.
 func _warm_menu_pipelines() -> void:
 	if OS.get_environment("BJ_PROOF") == "1":
@@ -852,6 +878,10 @@ func _via_loading(step: String, then: Callable) -> void :
 	then.call()
 	if mode == "play" and not run.is_empty():
 		mode = "intro"
+		# Compile the play-camera forest (Poly Haven LODs, splat, cards) behind the loading
+		# screen. The menu warm uses the menu eye, so the first play pull-back after Agent
+		# Jones used to hitch on first draw of those pipelines.
+		await _warm_play_forest()
 		await _settle_after_load()
 		if mode == "intro":
 			mode = "play"
