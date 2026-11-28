@@ -265,15 +265,17 @@ static func apply_ground(mat: ShaderMaterial) -> void:
 	mat.set_shader_parameter("ph_layers", 1.0 if all else 0.0)
 
 
-# Rocky trail material for the forest path ribbon (vertex colour keeps the dark edges).
+# Rocky trail material for the forest path ribbon. The ribbon mesh has no UVs, so map it
+# with world triplanar (forest_path.gd sets uv1_scale to 1/2.2 m).
 static func trail_material() -> StandardMaterial3D:
 	var d: = _tex("terrain_rocky_trail_diff.jpg")
 	if d == null:
 		return null
 	var m: = StandardMaterial3D.new()
 	m.albedo_texture = d
-	m.vertex_color_use_as_albedo = true
-	m.albedo_color = Color(0.62, 0.58, 0.52)
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.albedo_color = Color(0.72, 0.68, 0.62)
 	var n: = _tex("terrain_rocky_trail_nor_gl.jpg")
 	if n:
 		m.normal_enabled = true

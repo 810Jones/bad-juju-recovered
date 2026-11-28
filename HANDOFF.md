@@ -66,6 +66,16 @@ Always read `games.json` first so the demo never rolls back.
 
 Current demo commit: see `games.json` on the demo site (last set by this branch tip).
 
+## Poly Haven forest (Nov 28, 2026, `forge/load-time`)
+Rollback: `git checkout pre-polyhaven-world` (tag on 47880bc, the commit before this pass). There is no world `.tscn` (the world is built in code), so the old builder stays in `EnvNature.build_forest` as the fallback path: it runs when `assets/env/polyhaven/` is missing.
+
+- Assets: `assets/env/polyhaven/` (glb LODs, 1K textures, `sky/sky_1024x512.exr`, `manifest.json`). Near-constant rough maps and `ruin_02` were left out. The pack's own `moss_*` textures are plant sprites, not ground, so the moss layer is Poly Haven `mossy_rock` (1K).
+- `scripts/env/env_polyhaven.gd` (new): materials by glTF name (twig cards and fern/grass are alpha scissor 0.4, double-sided), chunked MultiMesh cells with visibility ranges. Trees: LOD0 to 26 m, LOD1 to 46 m, LOD2 to 125 m (plus cell padding). A dense ring of trees 1.5–28 m outside the seal, clear of the tower, the school gate and the swamp. Ferns, grass, mossy rocks (with colliders), roots and fallen dead trees replace the bushes. Trunk colliders still come from `EnvNature._trees`.
+- Ground: `map_ground_v1.gdshader` gets a Poly Haven splat when `ph_layers` is 1 (forest_ground_04 base, forest_leaves_04 drifts, moss patches, rocky_trail on slopes/worn spots, base and trail normals). The forest patch outside the zone planes uses the same shader (`EnvNature._ph_floor`). The path ribbon uses rocky_trail with world triplanar UVs (the ribbon has no UVs; that was the black slab by the fire pit).
+- Sky: `EnvFx` uses a `PanoramaSkyMaterial` on the EXR. Brightness follows the weather sky colour and drops at night; fog sky affect 0.5.
+- Agent Jones now stands beside the fire pit at `CAMP + (4.6, 0, 0.2)`, facing it.
+- Shots: `tools/forest_shots.gd` (BJ_SHOT=<prefix>, BJ_STORY=1). The software-GL render shows play prims about 1.1M vs 0.42M before (fps numbers there are meaningless). Check fps on a phone.
+
 ## Open items
 - **Swamp still needs a forest pass.** Brandon: "placement is bad it needs to appear like a forest not just leaves". There should be visible trunks at the near, mid and far bands, nothing dark in the lens mid-pan, and no bright grass band.
 - **Mixamo leftovers:** crouch, the old-man walk, rifle aim, and pickup are not in this character set, so those clips are still placeholders. Turn-in-place clips are packed but not driven, because facing snaps to the move direction. Low health has no clip.
