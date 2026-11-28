@@ -1,0 +1,581 @@
+class_name ForestStory
+extends Node
+# Data-driven forest opening. Lines live in data/forest_story.json.
+# Props are existing models only: survivor via Player, factory/machine, furniture/radio, fences and crates.
+
+
+const LINES_PATH: = "res://data/forest_story.json"
+const SOLO_REPAIR: = 18.0
+const REPAIR_RANGE: = 4.2
+const PART_RANGE: = 1.7
+const CAMP: = Vector3(-250, 0, -70)
+const TOWER: = Vector3(-378, 0, -24)
+const REPAIR_AT: = Vector3(-362, 0, -22)
+const PARTS: Array[Vector3] = [
+	Vector3(-300, 0, -96), Vector3(-332, 0, -48), Vector3(-276, 0, -28),
+	Vector3(-352, 0, -110), Vector3(-220, 0, -58),
+]
+
+
+var game: Node
+var lines: Dictionary = {}
+var jones: Player
+var fade: ColorRect
+var card: PanelContainer
+var line_label: Label
+var choice_box: VBoxContainer
+var bar_wrap: Control
+var bar: ProgressBar
+var bar_label: Label
+var lights: Array[OmniLight3D] = []
+var part_nodes: Array[Node3D] = []
+var _hp: = -1.0
+var _hold: = false
+var _cut_t: = 0.0
+
+
+static func attach(game: Node) -> void:
+	if game == null or game.get("run") == null or game.run.is_empty():
+		return
+	if game.get_node_or_null("ForestStory") != null:
+		return
+	ensure(game.run)
+	if str(ensure(game.run).step) == "done":
+		return
+	var node: = ForestStory.new()
+	node.name = "ForestStory"
+	node.game = game
+	game.add_child(node)
+
+
+static func blocks_omj(run: Dictionary) -> bool:
+	if run.is_empty():
+		return false
+	return str(ensure(run).step) != "done"
+
+
+static func objective(game: Node) -> String:
+	if game == null or game.get("run") == null or game.run.is_empty():
+		return ""
+	var st: Dictionary = ensure(game.run)
+	var lines: = _read_lines()
+	match str(st.step):
+		"generator":
+			return str(lines.get("generator", "Start the generator"))
+		"radio":
+			return "%s %d/5" % [str(lines.get("parts", "Radio parts")), int(st.parts)]
+		"repair":
+			return str(lines.get("repair_prompt", "Hold to repair the tower"))
+		"signal":
+			return str(lines.get("signal", "Follow the signal"))
+		_:
+			return ""
+
+
+static func prompt(game: Node) -> String:
+	var node: = _node(game)
+	if node == null:
+		return ""
+	return node._prompt()
+
+
+static func interact(game: Node) -> bool:
+	var node: = _node(game)
+	if node == null:
+		return false
+	return node._interact()
+
+
+static func ensure(run: Dictionary) -> Dictionary:
+	var raw: Variant = run.get("forest_story", null)
+	var st: Dictionary = raw if typeof(raw) == TYPE_DICTIONARY else {}
+	var fresh: = raw == null
+	if fresh and (int(run.get("day", 1)) > 1 or bool(run.get("look_chosen", false)) or StoryState.has_watch(run)):
+		st["step"] = "done"
+	st["step"] = str(st.get("step", "wake"))
+	st["pistol"] = bool(st.get("pistol", false))
+	st["fists"] = bool(st.get("fists", false))
+	st["parts"] = clampi(int(st.get("parts", 0)), 0, 5)
+	var got: Array = []
+	var prev: Variant = st.get("got", [])
+	for i in 5:
+		var on: = false
+		if typeof(prev) == TYPE_ARRAY and i < prev.size():
+			on = bool(prev[i])
+		got.append(on)
+	st["got"] = got
+	st["repair"] = clampf(float(st.get("repair", 0.0)), 0.0, 1.0)
+	run["forest_story"] = st
+	return st
+
+
+static func self_check() -> bool:
+	var lines: = _read_lines()
+	if lines.is_empty() or not lines.has("wake") or not lines.has("choices"):
+		return false
+	var run: = {"day": 1}
+	var st: = ensure(run)
+	if str(st.step) != "wake":
+		return false
+	st.step = "radio"
+	st.parts = 5
+	if objective_from(st, lines) != "Radio parts 5/5":
+		return false
+	var old: = {"day": 3, "look_chosen": true}
+	if str(ensure(old).step) != "done":
+		return false
+	return true
+
+
+static func objective_from(st: Dictionary, lines: Dictionary) -> String:
+	if str(st.step) != "radio":
+		return ""
+	return "%s %d/5" % [str(lines.get("parts", "Radio parts")), int(st.parts)]
+
+
+static func _read_lines() -> Dictionary:
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(LINES_PATH))
+	return parsed if typeof(parsed) == TYPE_DICTIONARY else {}
+
+
+static func _node(game: Node) -> ForestStory:
+	if game == null:
+		return null
+	return game.get_node_or_null("ForestStory") as ForestStory
+
+
+func _ready() -> void:
+	lines = _read_lines()
+	_build_ui()
+	_place_world()
+	_spawn_jones()
+	var frame: = OS.get_environment("BJ_FOREST_FRAME")
+	if frame != "":
+		_present_frame(frame)
+	else:
+		_begin_wake()
+
+
+func _process(delta: float) -> void:
+	if game == null or game.run.is_empty():
+		return
+	var st: Dictionary = ensure(game.run)
+	if str(st.step) == "radio":
+		_collect_parts()
+	elif str(st.step) == "repair":
+		_tick_repair(delta)
+	elif str(st.step) == "cutscene":
+		_tick_cutscene(delta)
+	if game.player and _hp < 0.0:
+		_hp = float(game.run.get("hp", 100))
+
+
+func _begin_wake() -> void:
+	var st: Dictionary = ensure(game.run)
+	if str(st.step) != "wake":
+		_show_step(str(st.step))
+		return
+	fade.modulate.a = 1.0
+	fade.visible = true
+	line_label.text = str(lines.get("wake", ""))
+	card.visible = true
+	choice_box.visible = false
+	_look_at_camp()
+	game.set_meta("forest_lock", true)
+	var tw: = create_tween()
+	tw.tween_interval(0.35)
+	tw.tween_property(fade, "modulate:a", 0.0, 1.4)
+	tw.tween_callback(func():
+		fade.visible = false
+		_set_step("talk")
+		_open_talk()
+	)
+
+
+func _open_talk() -> void:
+	_look_at_camp()
+	game.set_meta("forest_lock", true)
+	line_label.text = "%s: %s" % [str(lines.get("jones_name", "Agent Jones")), str(lines.get("intro", ""))]
+	card.visible = true
+	_clear_choices()
+	choice_box.visible = true
+	for c in lines.get("choices", []):
+		if typeof(c) != TYPE_DICTIONARY:
+			continue
+		var b: = Button.new()
+		b.text = str(c.get("text", ""))
+		b.custom_minimum_size = Vector2(220, 44)
+		var id: = str(c.get("id", ""))
+		b.pressed.connect(_choose.bind(id))
+		choice_box.add_child(b)
+
+
+func _choose(id: String) -> void:
+	var st: Dictionary = ensure(game.run)
+	if id == "take":
+		st.pistol = true
+		st.fists = false
+		game.run.pistol_owned = true
+		game.run.weapon = "pistol"
+		game.run.gun = "pistol"
+		if typeof(game.run.get("guns", [])) != TYPE_ARRAY or not game.run.guns.has("pistol"):
+			game.run.guns = ["pistol"]
+		game.run.ammo_clip = 12
+		game.run.ammo_reserve = 24
+		line_label.text = str(lines.get("took", ""))
+	else:
+		st.pistol = false
+		st.fists = true
+		game.run.weapon = "melee"
+		game.run.pistol_owned = false
+		game.run.guns = []
+		game.run.ammo_clip = 0
+		line_label.text = str(lines.get("fists", ""))
+	_clear_choices()
+	choice_box.visible = false
+	var tw: = create_tween()
+	tw.tween_interval(1.2)
+	tw.tween_callback(func():
+		card.visible = false
+		game.remove_meta("forest_lock")
+		game.remove_meta("forest_cam")
+		_set_step("generator")
+		_save()
+	)
+
+
+func _show_step(step: String) -> void:
+	match step:
+		"talk":
+			_open_talk()
+		"generator", "radio", "repair", "signal":
+			card.visible = false
+			game.remove_meta("forest_lock")
+			game.remove_meta("forest_cam")
+		"cutscene":
+			_start_cutscene()
+		"done":
+			card.visible = false
+
+
+func _prompt() -> String:
+	var st: Dictionary = ensure(game.run)
+	var p: Vector3 = game.player.position if game.player else Vector3.ZERO
+	match str(st.step):
+		"generator":
+			if p.distance_to(CAMP + Vector3(6, 0, -3)) < 3.2:
+				return str(lines.get("generator_prompt", "Repair the generator"))
+		"radio":
+			if _near_part(p) >= 0:
+				return str(lines.get("part_prompt", "Pick up radio part"))
+		"repair":
+			if _near_repair(p):
+				return str(lines.get("repair_prompt", "Hold to repair the tower"))
+	return ""
+
+
+func _interact() -> bool:
+	var st: Dictionary = ensure(game.run)
+	var p: Vector3 = game.player.position if game.player else Vector3.ZERO
+	if str(st.step) == "generator" and p.distance_to(CAMP + Vector3(6, 0, -3)) < 3.2:
+		_set_step("radio")
+		line_label.text = str(lines.get("generator_done", ""))
+		card.visible = true
+		choice_box.visible = false
+		var tw: = create_tween()
+		tw.tween_interval(1.3)
+		tw.tween_callback(func(): card.visible = false)
+		_save()
+		return true
+	if str(st.step) == "radio":
+		var i: = _near_part(p)
+		if i >= 0:
+			_take_part(i)
+			return true
+	return false
+
+
+func _collect_parts() -> void:
+	if game.player == null:
+		return
+	var i: = _near_part(game.player.position)
+	if i >= 0:
+		_take_part(i)
+
+
+func _take_part(i: int) -> void:
+	var st: Dictionary = ensure(game.run)
+	var got: Array = st.got
+	if i < 0 or i >= got.size() or bool(got[i]):
+		return
+	got[i] = true
+	st.parts = int(st.parts) + 1
+	if i < part_nodes.size() and is_instance_valid(part_nodes[i]):
+		part_nodes[i].visible = false
+	if int(st.parts) >= 5:
+		_set_step("repair")
+	_save()
+
+
+func _tick_repair(delta: float) -> void:
+	var holding: bool = _wants_hold() and game.player != null and _near_repair(game.player.position)
+	var hp: = float(game.run.get("hp", 100))
+	if _hp >= 0.0 and hp < _hp - 0.2:
+		ensure(game.run).repair = 0.0
+		holding = false
+	_hp = hp
+	var st: Dictionary = ensure(game.run)
+	if holding:
+		var rate: = (1.0 + 0.85 * float(_helpers())) / SOLO_REPAIR
+		st.repair = minf(1.0, float(st.repair) + delta * rate)
+	bar_wrap.visible = holding or float(st.repair) > 0.01
+	bar.value = float(st.repair) * 100.0
+	bar_label.text = str(lines.get("repairing", "Repairing the tower"))
+	if float(st.repair) >= 1.0:
+		bar_wrap.visible = false
+		_set_step("cutscene")
+		_start_cutscene()
+		_save()
+
+
+func _wants_hold() -> bool:
+	if _hold:
+		return true
+	if Input.is_physical_key_pressed(KEY_E) or Input.is_physical_key_pressed(KEY_F):
+		return true
+	var btn: Control = game.ui.interact_btn if game.ui else null
+	return btn != null and btn.visible and btn.button_pressed
+
+
+func _helpers() -> int:
+	var n: = 0
+	var avatars: Dictionary = game.get("coop_avatars") if game.get("coop_avatars") != null else {}
+	for id in avatars:
+		var body: Node = avatars[id]
+		if body is Node3D and (body as Node3D).global_position.distance_to(REPAIR_AT) <= REPAIR_RANGE + 2.0:
+			n += 1
+	return n
+
+
+func _start_cutscene() -> void:
+	_cut_t = 0.0
+	_set_step("cutscene")
+	game.set_meta("forest_lock", true)
+	var eye: = REPAIR_AT + Vector3(8, 3.2, 7)
+	game.set_meta("forest_cam", [eye, TOWER + Vector3(0, 5, 0)])
+	for lamp in lights:
+		lamp.light_energy = 0.2
+	line_label.text = str(lines.get("pilot", ""))
+	card.visible = true
+	choice_box.visible = false
+
+
+func _tick_cutscene(delta: float) -> void:
+	_cut_t += delta
+	var on: = _cut_t < 4.2
+	var flicker: = 1.4 + sin(_cut_t * 28.0) * 0.6 if on else 0.0
+	for i in lights.size():
+		lights[i].light_energy = flicker if on and (i == 0 or sin(_cut_t * 40.0 + float(i)) > 0.0) else 0.0
+	if _cut_t > 3.2 and _cut_t < 4.4:
+		line_label.text = str(lines.get("static", "..."))
+	if _cut_t > 4.6 and str(ensure(game.run).step) == "cutscene":
+		for lamp in lights:
+			lamp.light_energy = 0.0
+		card.visible = false
+		game.remove_meta("forest_lock")
+		game.remove_meta("forest_cam")
+		_set_step("signal")
+		_save()
+		if game.audio and game.audio.has_method("play"):
+			game.audio.play("radio_static_1", TOWER, -4, 0.0)
+
+
+func _present_frame(frame: String) -> void:
+	fade.visible = false
+	match frame:
+		"wake":
+			_look_at_camp()
+			game.set_meta("forest_lock", true)
+			line_label.text = str(lines.get("wake", ""))
+			card.visible = true
+			choice_box.visible = false
+			fade.visible = true
+			fade.modulate.a = 0.35
+		"talk":
+			_set_step("talk")
+			_open_talk()
+		"parts":
+			_set_step("radio")
+			card.visible = false
+			if game.player:
+				game.player.position = PARTS[0] + Vector3(3.5, 0, 3.5)
+			game.set_meta("forest_cam", [PARTS[0] + Vector3(7, 2.2, 6), PARTS[0] + Vector3(0, 0.6, 0)])
+		"repair":
+			_set_step("repair")
+			ensure(game.run).repair = 0.45
+			ensure(game.run).parts = 5
+			bar_wrap.visible = true
+			bar.value = 45
+			bar_label.text = str(lines.get("repairing", ""))
+			card.visible = false
+			if game.player:
+				game.player.position = REPAIR_AT
+			game.set_meta("forest_cam", [REPAIR_AT + Vector3(5, 2.0, 4), TOWER + Vector3(0, 3, 0)])
+		"cutscene":
+			_set_step("cutscene")
+			_cut_t = 1.2
+			var eye: = REPAIR_AT + Vector3(9, 4, 8)
+			game.set_meta("forest_cam", [eye, TOWER + Vector3(0, 6, 0)])
+			game.set_meta("forest_lock", true)
+			for lamp in lights:
+				lamp.light_energy = 2.2
+			line_label.text = str(lines.get("pilot", ""))
+			card.visible = true
+	if str(game.get("shot_path")) != "":
+		get_tree().create_timer(0.8).timeout.connect(func():
+			if game.has_method("_take_shot"):
+				game._take_shot(str(game.shot_path), true)
+		)
+
+
+func _place_world() -> void:
+	var root: = Node3D.new()
+	root.name = "ForestStoryProps"
+	game.add_child(root)
+	_mesh(root, "factory/machine", "StoryGenerator", CAMP + Vector3(6.2, 0, -3.4), 0.4, 1.3)
+	for i in PARTS.size():
+		var radio: = _mesh(root, "furniture/radio", "RadioPart%d" % i, PARTS[i] + Vector3(0, 0.35, 0), 0.2, 1.1)
+		part_nodes.append(radio)
+		if bool(ensure(game.run).got[i]):
+			radio.visible = false
+	var dress: Array = [
+		["survival/fence-fortified", TOWER + Vector3(6, 0, 4), 0.4, 1.0],
+		["survival/fence-fortified", TOWER + Vector3(6, 0, -2), 0.4, 1.0],
+		["suburban/fence-low", TOWER + Vector3(-5, 0, 5), 1.2, 1.0],
+		["pirate/crate", TOWER + Vector3(3.2, 0, 2.2), 0.6, 1.2],
+		["survival/box-large", TOWER + Vector3(-3.0, 0, 3.4), 0.2, 1.15],
+		["survival/barrel", TOWER + Vector3(2.4, 0, -2.6), 1.0, 1.1],
+	]
+	for i in dress.size():
+		var spec: Array = dress[i]
+		_mesh(root, str(spec[0]), "TowerDress%d" % i, spec[1], float(spec[2]), float(spec[3]))
+	for i in 3:
+		var lamp: = OmniLight3D.new()
+		lamp.light_color = Color(1.0, 0.82, 0.45) if i == 0 else Color(0.8, 0.9, 1.0)
+		lamp.omni_range = 14.0 if i == 0 else 6.0
+		lamp.light_energy = 0.0
+		lamp.position = TOWER + Vector3(0, 7.5 - float(i), 0.4 * float(i))
+		root.add_child(lamp)
+		lights.append(lamp)
+
+
+func _mesh(parent: Node3D, key: String, node_name: String, at: Vector3, yaw: float, scale: float) -> MeshInstance3D:
+	var mi: = MeshInstance3D.new()
+	mi.name = node_name
+	mi.mesh = EnvAssets.mesh(key)
+	mi.position = at
+	mi.rotation.y = yaw
+	mi.scale = Vector3.ONE * scale
+	parent.add_child(mi)
+	return mi
+
+
+func _spawn_jones() -> void:
+	jones = Player.new()
+	jones.name = "AgentJones"
+	jones.collision_layer = 0
+	jones.collision_mask = 0
+	jones.set_meta("agent_jones", true)
+	game.add_child(jones)
+	if jones.has_method("setup"):
+		jones.setup()
+	if jones.has_method("apply_look"):
+		jones.apply_look({"body": 0, "tone": 2, "hair": 1, "hair_color": 1, "eyes": 2, "shirt_color": 8, "pants_color": 1})
+	jones.position = CAMP + Vector3(2.3, 0, 0.7)
+	jones.rotation.y = atan2(-2.3, -0.7)
+	jones.visible = true
+
+
+func _look_at_camp() -> void:
+	var eye: = CAMP + Vector3(5.2, 1.7, 4.6)
+	game.set_meta("forest_cam", [eye, CAMP + Vector3(0.6, 1.0, 0.2)])
+
+
+func _build_ui() -> void:
+	var layer: = CanvasLayer.new()
+	layer.layer = 40
+	add_child(layer)
+	fade = ColorRect.new()
+	fade.color = Color.BLACK
+	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fade.visible = false
+	layer.add_child(fade)
+	card = PanelContainer.new()
+	card.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	card.offset_left = -220
+	card.offset_right = 220
+	card.offset_top = -280
+	card.offset_bottom = -80
+	card.visible = false
+	layer.add_child(card)
+	var box: = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	card.add_child(box)
+	line_label = Label.new()
+	line_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	line_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	line_label.custom_minimum_size = Vector2(400, 0)
+	line_label.add_theme_font_size_override("font_size", 18)
+	box.add_child(line_label)
+	choice_box = VBoxContainer.new()
+	choice_box.add_theme_constant_override("separation", 6)
+	choice_box.visible = false
+	box.add_child(choice_box)
+	bar_wrap = VBoxContainer.new()
+	bar_wrap.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	bar_wrap.offset_left = -160
+	bar_wrap.offset_right = 160
+	bar_wrap.offset_top = -120
+	bar_wrap.offset_bottom = -64
+	bar_wrap.visible = false
+	layer.add_child(bar_wrap)
+	bar_label = Label.new()
+	bar_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bar_wrap.add_child(bar_label)
+	bar = ProgressBar.new()
+	bar.max_value = 100
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(300, 16)
+	bar_wrap.add_child(bar)
+	if game.ui and game.ui.interact_btn:
+		game.ui.interact_btn.button_down.connect(func(): _hold = true)
+		game.ui.interact_btn.button_up.connect(func(): _hold = false)
+
+
+func _clear_choices() -> void:
+	for c in choice_box.get_children():
+		c.queue_free()
+
+
+func _near_part(p: Vector3) -> int:
+	var got: Array = ensure(game.run).got
+	for i in PARTS.size():
+		if i < got.size() and bool(got[i]):
+			continue
+		if p.distance_to(PARTS[i]) <= PART_RANGE:
+			return i
+	return -1
+
+
+func _near_repair(p: Vector3) -> bool:
+	return Vector2(p.x, p.z).distance_to(Vector2(REPAIR_AT.x, REPAIR_AT.z)) <= REPAIR_RANGE
+
+
+func _set_step(step: String) -> void:
+	ensure(game.run).step = step
+
+
+func _save() -> void:
+	if game.has_method("_save_run"):
+		game._save_run()

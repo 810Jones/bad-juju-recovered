@@ -96,6 +96,9 @@ static func at_camp(run: Dictionary, pos: Vector3) -> bool:
 
 
 static func tracker_text(run: Dictionary, pos: Vector3) -> String:
+	# Forest story v1 uses its own objective until that opening is finished.
+	if typeof(run.get("forest_story")) == TYPE_DICTIONARY and str(run.forest_story.get("step", "")) != "done":
+		return ""
 	var s: = step(run)
 	if s == "go_to_camp":
 

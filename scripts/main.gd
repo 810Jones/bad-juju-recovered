@@ -762,7 +762,7 @@ func _hide_loading() -> void :
 	loading_zombie = null
 	env.fog_enabled = true
 	camera.far = 3000
-	if shot_path != "":
+	if shot_path != "" and OS.get_environment("BJ_FOREST_FRAME") == "":
 		get_tree().create_timer(shot_after, true).timeout.connect( func():
 			if OS.get_environment("BJ_CREDITS_SHOT") == "1" and ui:
 				ui.open_settings("menu")
@@ -886,6 +886,9 @@ func _settle_after_load() -> void :
 
 func _maybe_wake_intro() -> bool:
 	if run.is_empty() or mode != "play" or (coop != null and coop.is_networked()):
+		return false
+	# Forest story v1 plays the opening. The old man intro waits until that story is done.
+	if ForestStory.blocks_omj(run):
 		return false
 	var story: = StoryDirector.of(self)
 	if not story.wake_pending:
@@ -1362,19 +1365,25 @@ func _frame_camera(which: String) -> void :
 		cam_pos = pose[0]
 		cam_target = pose[1]
 	else:
-		cam_pos = p + Platform.orbit_offset(cam_offset, cam_yaw, cam_pitch)
-		var look: = Vector3(2, 0, -0.5)
-		var vs: = get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1280, 720)
-		if vs.y > vs.x:
+		# Forest story cutscene writes forest_cam as [eye, look] and owns the camera.
+		if has_meta("forest_cam"):
+			var story_pose: Array = get_meta("forest_cam")
+			cam_pos = story_pose[0]
+			cam_target = story_pose[1]
+		else:
+			cam_pos = p + Platform.orbit_offset(cam_offset, cam_yaw, cam_pitch)
+			var look: = Vector3(2, 0, -0.5)
+			var vs: = get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1280, 720)
+			if vs.y > vs.x:
 
-			look = Vector3(0.35, 0, -0.1)
-		cam_target = p + Platform.orbit_offset(look, cam_yaw, cam_pitch)
-		cam_pos = _camera_clear(p + Vector3(0, 1.6, 0), cam_pos)
-		if play_cam_kick > 0.0 and not ui.reduced_flash:
-			var k: = play_cam_kick * play_cam_kick * 0.12
-			var jolt: = Vector3(sin(elapsed * 91.0), cos(elapsed * 77.0), sin(elapsed * 63.0)) * k
-			cam_pos += jolt
-			cam_target += jolt * 0.5
+				look = Vector3(0.35, 0, -0.1)
+			cam_target = p + Platform.orbit_offset(look, cam_yaw, cam_pitch)
+			cam_pos = _camera_clear(p + Vector3(0, 1.6, 0), cam_pos)
+			if play_cam_kick > 0.0 and not ui.reduced_flash:
+				var k: = play_cam_kick * play_cam_kick * 0.12
+				var jolt: = Vector3(sin(elapsed * 91.0), cos(elapsed * 77.0), sin(elapsed * 63.0)) * k
+				cam_pos += jolt
+				cam_target += jolt * 0.5
 
 
 
@@ -1417,7 +1426,7 @@ func _update_hud() -> void :
 	ui.update_hud({
 		"title": Season.title(run.day, cycle.phase), 
 		"stage": Progression.stage(run.day), 
-		"hint": SurvivalGuide.hint(run, profile.tutorial_done, cycle.phase), 
+		"hint": _forest_or_guide_hint(), 
 		"radio_found": run.get("radio_found", false), "jobs_open": Missions.available(run.day), 
 		"clock": "%d:%02d to %s" % [int(cycle.length() - cycle.t) / 60, int(cycle.length() - cycle.t) % 60, "dawn" if cycle.phase == "night" else "night"], 
 		"hp": run.hp, "max_hp": _max_hp(), "hunger": run.hunger, "money": profile.coins, 
@@ -1608,6 +1617,8 @@ func _enter_play() -> void :
 	if not story.step_changed.is_connected(_on_story_step):
 		story.step_changed.connect(_on_story_step)
 	story.on_run_ready()
+	# Forest story v1: wake, pistol choice, generator, radio parts, tower repair.
+	ForestStory.attach(self)
 	_update_hud()
 
 
@@ -2840,7 +2851,13 @@ func _update_player(delta: float) -> void :
 		loot._update_loot()
 	aim_target = _nearest_zombie()
 	var has_gun: = not ShopStock.owned_guns(run).is_empty()
-	player.avatar.hold("melee" if run.weapon == "melee" else ("gun" if has_gun else ""), run.melee if run.weapon == "melee" else _gun(), 
+	# Declining Agent Jones's pistol leaves the hands empty.
+	var hold_kind: String = "melee" if run.weapon == "melee" else ("gun" if has_gun else "")
+	var hold_id: String = str(run.melee) if run.weapon == "melee" else _gun()
+	if bool(ForestStory.ensure(run).get("fists", false)):
+		hold_kind = ""
+		hold_id = ""
+	player.avatar.hold(hold_kind, hold_id, 
 		aim_target != null or run.fire_cd > -1.5, ItemModels.gear_sig(run.get("attachments", {})))
 	AnimHooks.drive_local(self, moving, delta)
 	if moving:
@@ -4696,9 +4713,20 @@ const NEST_WAKE_RANGE: = 25.0
 const RESPAWN_GRACE: = 5.0
 
 
+func _forest_or_guide_hint() -> String:
+	# Forest story objectives replace the survival hint while that opening is running.
+	var story_hint: = ForestStory.objective(self)
+	if story_hint != "":
+		return story_hint
+	return SurvivalGuide.hint(run, profile.tutorial_done, cycle.phase)
+
+
 func _interact_text() -> String:
 	if mode != "play" or run.is_empty():
 		return ""
+	var forest_prompt: = ForestStory.prompt(self)
+	if forest_prompt != "":
+		return forest_prompt
 
 	if bool(run.get("downed", false)) or _coop_self_downed:
 		return "You're down. A teammate can revive you"
@@ -4748,6 +4776,9 @@ func _interact_text() -> String:
 
 
 func _interact() -> void :
+	# Forest story claims the generator and the radio parts before the other prompts.
+	if ForestStory.interact(self):
+		return
 	if StoryDirector.of(self).interact():
 		return
 	if coop and coop.role == CoopSession.Role.CLIENT:

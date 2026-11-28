@@ -58,6 +58,10 @@ func set_talk(mode: String) -> void :
 
 
 func move(dir: Vector2, delta: float) -> bool:
+	# Forest story locks movement during the wake, the pistol choice, and the tower cutscene.
+	if get_parent() and get_parent().has_meta("forest_lock"):
+		velocity = Vector3.ZERO
+		return false
 
 	if not dir.is_finite() or dir.length() < 0.05:
 
