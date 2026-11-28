@@ -763,7 +763,15 @@ func _hide_loading() -> void :
 	env.fog_enabled = true
 	camera.far = 3000
 	if shot_path != "":
-		get_tree().create_timer(shot_after, true).timeout.connect( func(): _take_shot(shot_path, true))
+		get_tree().create_timer(shot_after, true).timeout.connect( func():
+			if OS.get_environment("BJ_CREDITS_SHOT") == "1" and ui:
+				ui.open_settings("menu")
+				if ui.settings_show_tab.is_valid():
+					ui.settings_show_tab.call("Credits")
+				get_tree().create_timer(0.4, true).timeout.connect( func(): _take_shot(shot_path, true))
+			else:
+				_take_shot(shot_path, true)
+		)
 	if menu_shots_dir != "":
 		_menu_shot_reel()
 

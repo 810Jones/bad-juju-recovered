@@ -4,7 +4,7 @@ extends RefCounted
 
 
 
-const TABS: = ["Controls", "Camera", "Graphics", "Audio", "Game", "Voice"]
+const TABS: = ["Controls", "Camera", "Graphics", "Audio", "Game", "Voice", "Credits"]
 
 
 static func split(ui: Node, body: VBoxContainer) -> Control:
@@ -149,7 +149,7 @@ static func _is_header(c: Label) -> bool:
 	return t in [
 		"Effects volume", "Music volume", "Controls", "Look sensitivity", "Field of view", 
 		"Camera smoothing", "Camera distance", "Camera height", "Graphics quality", "Damage numbers", "Clip recording", 
-		"Account", "Friends", "Progress", 
+		"Account", "Friends", "Progress", "Credits", "Legal", 
 	]
 
 
@@ -164,6 +164,10 @@ static func _bucket_for(text: String) -> String:
 	if t in ["Graphics quality", "Reduce flashes"] or t.find("flash") >= 0:
 		return "Graphics"
 	if t == "Damage numbers":
+		return "Game"
+	if t == "Credits":
+		return "Credits"
+	if t == "Legal":
 		return "Game"
 	if t.find("Voice") >= 0 or t.find("Push to talk") >= 0 or t.find("Mic") >= 0:
 		return "Voice"

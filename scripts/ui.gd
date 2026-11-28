@@ -127,6 +127,8 @@ const LOADING_TIP_SECONDS: = 4.0
 
 const MENU_TITLE_SECONDS: = 1.4
 const MENU_TITLE_FADE: = 0.35
+# TODO: replace this invite if the server moves. An empty string hides the button.
+const DISCORD_URL: = "https://discord.gg/nprsw6rMVY"
 
 const TITLE_FONT_PATH: = "res://assets/fonts/Creepster-Regular.ttf"
 const C_PANEL: = Color(0.035, 0.065, 0.075, 0.96)
@@ -274,6 +276,7 @@ var join_password: LineEdit
 var single_btn: Button
 var multiplayer_btn: Button
 var quit_btn: Button
+var discord_btn: Button
 var quick_join_btn: Button
 
 
@@ -619,6 +622,8 @@ func show_screen(which: String) -> void :
 		_menu_shown = true
 		_fade_in_menu()
 	settings_panel.visible = which == "settings"
+	if discord_btn:
+		discord_btn.visible = DISCORD_URL != "" and which in ["menu", "confirm_new", "difficulty"]
 	if which == "settings" and settings_from != "play":
 		quit_run_btn.visible = false
 		(settings_back.get_meta("title") as Label).text = "Back"
@@ -1857,6 +1862,7 @@ func _build_menu() -> void :
 	hint.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	v.add_child(hint)
 	var gap: = Control.new()
+	gap.name = "MenuGap"
 	gap.custom_minimum_size.y = 26
 	v.add_child(gap)
 	play_btn = _menu_button("Campaign", "")
@@ -1899,7 +1905,7 @@ func _build_menu() -> void :
 	_style_menu_filled(multiplayer_btn, false)
 	quit_btn = _menu_button("Quit", "")
 	quit_btn.pressed.connect( func(): get_tree().quit())
-	quit_btn.visible = _quit_on_menu("menu")
+	quit_btn.visible = false
 	_style_menu_filled(quit_btn, false)
 	main_box = VBoxContainer.new()
 	main_box.add_theme_constant_override("separation", 8)
@@ -1929,6 +1935,8 @@ func _build_menu() -> void :
 	leaderboard_btn.custom_minimum_size = Vector2(0, 72)
 	(leaderboard_btn.get_meta("title") as Label).add_theme_font_size_override("font_size", 24)
 	leaderboard_btn.pressed.connect( func(): show_menu_screen("leaderboard"))
+	_style_menu_filled(leaderboard_btn, false)
+	main_box.add_child(leaderboard_btn)
 	multiplayer_back_btn = _menu_button("Back", "")
 	multiplayer_back_btn.custom_minimum_size = Vector2(0, 72)
 	(multiplayer_back_btn.get_meta("title") as Label).add_theme_font_size_override("font_size", 24)
@@ -1945,7 +1953,6 @@ func _build_menu() -> void :
 	multiplayer_box.add_child(multiplayer_heading)
 	multiplayer_box.add_child(quick_join_btn)
 	multiplayer_box.add_child(private_btn)
-	multiplayer_box.add_child(leaderboard_btn)
 	multiplayer_box.add_child(multiplayer_back_btn)
 	v.add_child(multiplayer_box)
 	leaderboard_box = VBoxContainer.new()
@@ -1961,7 +1968,7 @@ func _build_menu() -> void :
 	var lb_back: = _menu_button("Back", "")
 	lb_back.custom_minimum_size = Vector2(0, 72)
 	(lb_back.get_meta("title") as Label).add_theme_font_size_override("font_size", 24)
-	lb_back.pressed.connect( func(): show_menu_screen("multiplayer"))
+	lb_back.pressed.connect( func(): show_menu_screen("menu"))
 	leaderboard_box.add_child(lb_back)
 	v.add_child(leaderboard_box)
 	private_create_btn = _menu_button("Create Room", "Get a short room code")
@@ -2103,6 +2110,7 @@ func _build_menu() -> void :
 	settings_btn.modulate = Color(1, 1, 1, 0.85)
 	settings_btn.pressed.connect(_on_settings_btn)
 	root.add_child(settings_btn)
+	_build_discord()
 	root.add_child(menu_panel)
 	root.add_child(menu_splash_bg)
 	root.add_child(menu_splash)
@@ -2357,6 +2365,8 @@ func _build_settings() -> void :
 	restore_backup_status = _label("", 14)
 	restore_backup_status.name = "RestoreLastBackupStatus"
 	v.add_child(restore_backup_status)
+	v.add_child(_header("Credits"))
+	v.add_child(_credits_list())
 	v.add_child(_header("Legal"))
 	var g: = _grid()
 	var privacy: = _button("Privacy policy")
@@ -3287,7 +3297,9 @@ func _apply_menu_boxes() -> void :
 	if resume_btn:
 		resume_btn.visible = _has_save and which == "menu"
 	if quit_btn:
-		quit_btn.visible = _quit_on_menu(which)
+		quit_btn.visible = false
+	if discord_btn:
+		discord_btn.visible = DISCORD_URL != "" and which in ["menu", "confirm_new", "difficulty"]
 
 
 func _hide_play_chrome() -> void:
@@ -3307,14 +3319,70 @@ func _hide_play_chrome() -> void:
 		field_tray.visible = false
 
 
-func _quit_on_menu(which: String) -> bool:
-	if which != "menu":
-		return false
-	var sz: = get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1280, 720)
-	var phone_portrait: = sz.y > sz.x and sz.x < 700.0
-	if phone_portrait:
-		return OS.has_feature("pc")
-	return true
+func _quit_on_menu(_which: String) -> bool:
+	return false
+
+
+func _open_discord() -> void:
+	if DISCORD_URL == "":
+		return
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.open('%s', '_blank', 'noopener')" % DISCORD_URL)
+		return
+	OS.shell_open(DISCORD_URL)
+
+
+func _build_discord() -> void:
+	discord_btn = Button.new()
+	discord_btn.name = "DiscordButton"
+	discord_btn.text = "Discord"
+	discord_btn.focus_mode = Control.FOCUS_NONE
+	discord_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	discord_btn.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	discord_btn.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	discord_btn.custom_minimum_size = Vector2(112, 36)
+	discord_btn.offset_left = -128
+	discord_btn.offset_top = -52
+	discord_btn.offset_right = -16
+	discord_btn.offset_bottom = -16
+	var plate: = StyleBoxFlat.new()
+	plate.bg_color = Color("5865F2")
+	plate.set_corner_radius_all(8)
+	plate.set_content_margin_all(6)
+	discord_btn.add_theme_stylebox_override("normal", plate)
+	discord_btn.add_theme_stylebox_override("hover", plate)
+	discord_btn.add_theme_stylebox_override("pressed", plate)
+	discord_btn.add_theme_color_override("font_color", Color.WHITE)
+	discord_btn.add_theme_font_size_override("font_size", 15)
+	discord_btn.pressed.connect(_open_discord)
+	discord_btn.visible = DISCORD_URL != ""
+	root.add_child(discord_btn)
+
+
+func _credits_list() -> Control:
+	var box: = VBoxContainer.new()
+	box.name = "CreditsList"
+	box.add_theme_constant_override("separation", 10)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://credits.json"))
+	if typeof(parsed) != TYPE_ARRAY:
+		box.add_child(_label("Credits file missing.", 14))
+		return box
+	for entry in parsed:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var asset: = _label(str(entry.get("asset", "")), 16, C_TEXT)
+		asset.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(asset)
+		var meta: = _label("%s · %s" % [str(entry.get("author", "")), str(entry.get("license", ""))], 14, C_MUTED)
+		meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(meta)
+		var link: = str(entry.get("link", ""))
+		if link != "":
+			var link_lab: = _label(link, 13, C_ACCENT)
+			link_lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			box.add_child(link_lab)
+	return box
 
 
 func default_focus() -> Control:
@@ -3505,7 +3573,9 @@ func layout_menu_for(sz: Vector2) -> void :
 	_layout_create_for(sz)
 	preload("res://scripts/landscape_layout.gd").fit_menu(self, sz)
 	if quit_btn:
-		quit_btn.visible = _quit_on_menu(current)
+		quit_btn.visible = false
+	if leaderboard_btn:
+		_style_menu_filled(leaderboard_btn, false)
 	_PortraitFit.apply(self, sz)
 
 

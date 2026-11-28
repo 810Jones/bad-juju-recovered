@@ -77,33 +77,63 @@ static func fit_menu(ui: Node, sz: Vector2) -> void:
 	panel.grow_horizontal = Control.GROW_DIRECTION_END
 	panel.grow_vertical = Control.GROW_DIRECTION_END
 	var portrait: = sz.y > sz.x or sz.x < 520.0
-	panel.offset_left = 16.0
-	panel.offset_top = 20.0 if portrait else top
-	panel.offset_right = 16.0 + w
-	# A zero-height rect hides the buttons. On a phone the column fills the screen.
-	panel.offset_bottom = sz.y - 12.0 if portrait else panel.offset_top
-	panel.custom_minimum_size = Vector2(w, 0)
+	var narrow: = sz.x * 0.62
+	var stack: = 0.0
+	if portrait:
+		for key in ["resume_btn", "play_btn", "multiplayer_btn", "leaderboard_btn"]:
+			var shown: Control = ui.get(key)
+			if shown and shown.visible:
+				stack += 68.0
+		if stack > 8.0:
+			stack -= 8.0
+	if portrait:
+		panel.offset_left = (sz.x - narrow) * 0.5
+		panel.offset_right = panel.offset_left + narrow
+		panel.offset_bottom = sz.y - 58.0
+		panel.offset_top = panel.offset_bottom - maxf(stack, 50.0)
+	else:
+		panel.offset_left = 16.0
+		panel.offset_top = top
+		panel.offset_right = 16.0 + w
+		panel.offset_bottom = panel.offset_top
+	panel.custom_minimum_size = Vector2(narrow if portrait else w, 0)
 	panel.clip_contents = false
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var title: Label = ui.get("menu_title")
 	var heading: Label = ui.get("menu_heading")
 	var splash: Node = ui.get("menu_splash")
-	if portrait and title:
-		if title.get_parent() != panel:
+	var root: Node = ui.get("root")
+	var gap: Control = panel.get_node_or_null("MenuGap")
+	if gap:
+		gap.visible = not portrait
+	var blurb: Label = ui.get("menu_blurb")
+	if portrait and title and root:
+		if title.get_parent() != root:
 			if title.get_parent():
 				title.get_parent().remove_child(title)
-			panel.add_child(title)
-			panel.move_child(title, 0)
-		title.visible = true
+			root.add_child(title)
+		title.visible = str(ui.get("current")) in ["menu", "confirm_new"]
 		title.autowrap_mode = TextServer.AUTOWRAP_OFF
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		title.add_theme_constant_override("line_spacing", 0)
-		title.add_theme_font_size_override("font_size", int(clampf(w * 0.2, 52.0, 76.0)))
-		title.custom_minimum_size.x = w
+		var logo: = int(clampf(sz.x * 0.16, 48.0, 64.0))
+		title.add_theme_font_size_override("font_size", logo)
+		title.custom_minimum_size = Vector2(sz.x - 24.0, logo * 2.2)
+		title.position = Vector2(12.0, 16.0)
+		title.size = title.custom_minimum_size
 		if heading:
 			heading.visible = false
+		if blurb:
+			blurb.visible = false
 		if ui.has_method("_end_title_splash"):
 			ui.call("_end_title_splash")
+		root.move_child(title, root.get_child_count() - 1)
+		var gear: Node = ui.get("settings_btn")
+		if gear:
+			root.move_child(gear, root.get_child_count() - 1)
+		var disc: Node = ui.get("discord_btn")
+		if disc:
+			root.move_child(disc, root.get_child_count() - 1)
 	elif title and splash and title.get_parent() != splash:
 		if title.get_parent():
 			title.get_parent().remove_child(title)
@@ -120,7 +150,8 @@ static func fit_menu(ui: Node, sz: Vector2) -> void:
 		title.autowrap_mode = TextServer.AUTOWRAP_OFF
 		title.custom_minimum_size.x = w
 		title.add_theme_font_size_override("font_size", fs)
-	var blurb: Label = ui.get("menu_blurb")
+	if blurb and not portrait:
+		blurb.visible = true
 	if blurb:
 		blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		blurb.custom_minimum_size.x = w
@@ -133,15 +164,27 @@ static func fit_menu(ui: Node, sz: Vector2) -> void:
 	if status:
 		status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		status.custom_minimum_size.x = w
+	var btn_w: = narrow if portrait else w
 	for key in ["play_btn", "resume_btn", "over_btn", "multiplayer_btn", "quit_btn", "quick_join_btn", "private_btn", "leaderboard_btn", "multiplayer_back_btn", "join_retry_btn"]:
 		var b: Control = ui.get(key)
 		if b:
-			b.custom_minimum_size = Vector2(w, bh)
+			b.custom_minimum_size = Vector2(btn_w, 50.0 if portrait else bh)
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			if b.has_meta("sub"):
 				var sub: Label = b.get_meta("sub")
 				sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			if portrait and b is Button and key in ["play_btn", "resume_btn", "multiplayer_btn", "leaderboard_btn"]:
+				_fade_button(b as Button)
+
+
+static func _fade_button(b: Button) -> void:
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var s: StyleBox = b.get_theme_stylebox(state, "Button")
+		if s is StyleBoxFlat:
+			var copy: StyleBoxFlat = s.duplicate()
+			copy.bg_color.a = 0.6
+			b.add_theme_stylebox_override(state, copy)
 
 
 static func fit_difficulty(ui: Node, sz: Vector2) -> void:
