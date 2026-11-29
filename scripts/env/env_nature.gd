@@ -13,8 +13,8 @@ const SEED: = 7331
 const TRUNK_R: = 0.32
 const TRUNK_H: = 4.0
 
-const FOREST_STEP: = 6.0
-const FOREST_FILL: = 0.85
+const FOREST_STEP: = 4.5
+const FOREST_FILL: = 0.92
 const VILLAGE_STEP: = 8.0
 const VILLAGE_FILL: = 0.55
 const SWAMP_STEP: = 11.0
