@@ -137,6 +137,22 @@ static func cells(root: Node3D, m: Mesh, xforms: Array, node_name: String, begin
 	return n
 
 
+
+# Taller trees farther from the fire-pit camp. Near camp stays close to the
+# authored height; at ~110 m and beyond they reach about 1.55x.
+const CAMP_XZ: = Vector2(-250, -70)
+const CAMP_NEAR_M: = 22.0
+const CAMP_FAR_M: = 110.0
+const CAMP_NEAR_SCALE: = 0.92
+const CAMP_FAR_SCALE: = 1.55
+
+
+static func scale_from_camp(p: Vector3) -> float:
+	var d: = Vector2(p.x, p.z).distance_to(CAMP_XZ)
+	var t: = clampf((d - CAMP_NEAR_M) / (CAMP_FAR_M - CAMP_NEAR_M), 0.0, 1.0)
+	return lerpf(CAMP_NEAR_SCALE, CAMP_FAR_SCALE, t)
+
+
 # Trees for the playable points (colliders stay in EnvNature._trees) plus the outer ring.
 static func plant_trees(root: Node3D, pts: Array[Vector3], ring: Array[Vector3]) -> int:
 	var rng: = RandomNumberGenerator.new()
@@ -150,7 +166,7 @@ static func plant_trees(root: Node3D, pts: Array[Vector3], ring: Array[Vector3])
 			var m0: = mesh(TREES[i][0], 0)
 			if m0 == null:
 				continue
-			var s: float = float(TREES[i][1]) / maxf(m0.get_aabb().size.y, 0.01) * p.y
+			var s: float = float(TREES[i][1]) / maxf(m0.get_aabb().size.y, 0.01) * p.y * scale_from_camp(p)
 			var lean: = Basis(Vector3.RIGHT, rng.randf_range(-0.03, 0.03))
 			var t: = Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * lean * Basis().scaled(Vector3.ONE * s), Vector3(p.x, -0.05, p.z))
 			(inner if list_i == 0 else outer)[i].append(t)

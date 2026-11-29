@@ -299,7 +299,7 @@ static func _trees(root: Node3D, pts: Array[Vector3], kind: String) -> void :
 	var rng: = RandomNumberGenerator.new()
 	rng.seed = SEED + kind.length()
 	for p in pts:
-		var s: = p.y
+		var s: = p.y * (EnvPolyhaven.scale_from_camp(p) if EnvPolyhaven.available() else 1.0)
 		var rot: = Basis(Vector3.UP, rng.randf() * TAU)
 		var at: = Vector3(p.x, 0, p.z)
 		var lean: = Basis(Vector3.RIGHT, rng.randf_range(-0.06, 0.06)) if kind == "cypress" else Basis()
