@@ -6,6 +6,15 @@ const STAGES: = ["Find your footing", "Equip for the siege", "Clear the streets"
 static func stage(day: int) -> String:
 	return STAGES[clampi((day - 1) / 8, 0, 3)]
 
+
+# Title-slot text: a given (accepted) mission replaces the stage name.
+# Ungiven jobs and later stage teasers stay off this slot once a mission is in hand.
+static func headline(run: Dictionary) -> String:
+	var mission = run.get("mission", {})
+	if typeof(mission) == TYPE_DICTIONARY and not mission.is_empty():
+		return Missions.title(mission)
+	return stage(int(run.get("day", 1)))
+
 static func mission_pay(day: int, kind: String) -> int:
 	var base: = 120 + 80 * maxi(1, day) * maxi(1, day)
 	return roundi(base * (1.35 if kind == "hold" else 1.0))
