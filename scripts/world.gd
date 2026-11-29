@@ -290,6 +290,11 @@ func get_spawn_point() -> Vector3:
 	return Omj.MENU_CAMP
 
 
+# Forest-only builds no shop, so there is no ShopMarker; the fallback point
+# below is only a parking spot for old co-op code, not a door.
+func has_shop() -> bool:
+	return get_node_or_null("ShopMarker") != null
+
 func get_shop_point() -> Vector3:
 	var marker: Node3D = get_node_or_null("ShopMarker")
 	if marker:

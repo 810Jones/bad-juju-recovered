@@ -71,7 +71,8 @@ static func material(id: String) -> StandardMaterial3D:
 	var dir: = MAT_DIR + id + "/"
 	var diff: = dir + "diff.jpg"
 	var has_diff: = ResourceLoader.exists(diff)
-	if not has_diff and OS.has_feature("web"):
+	# Native falls back to web_1k too (rusty_metal_02 only ships there).
+	if not has_diff:
 		var alt: = web_tex_path(diff)
 		has_diff = alt != "" and ResourceLoader.exists(alt)
 	if not has_diff:
@@ -271,7 +272,7 @@ static func _place_ruin(parent: Node3D, pos: Vector3, size: Vector3, rot_y: floa
 
 
 static func _tex(path: String) -> Texture2D:
-	if OS.has_feature("web"):
+	if OS.has_feature("web") or not ResourceLoader.exists(path):
 		var alt: = web_tex_path(path)
 		if alt != "" and ResourceLoader.exists(alt):
 			path = alt

@@ -37,5 +37,15 @@ static func rig(role: String) -> String:
 	return MAP[role]
 
 
+# Role (Mixamo short name) -> bone index. Retargeted rigs use the humanoid
+# profile name; the Ch01 / Ch02 / character.fbx rigs keep Mixamo names with a
+# "mixamorig_", "mixamorig12_" or "mixamorig:" prefix. Returns -1 if absent.
 static func find(sk: Skeleton3D, role: String) -> int:
-	return sk.find_bone(rig(role))
+	var i: = sk.find_bone(rig(role))
+	if i >= 0:
+		return i
+	for b in sk.get_bone_count():
+		var n: = sk.get_bone_name(b)
+		if n.begins_with("mixamorig") and (n.ends_with("_" + role) or n.ends_with(":" + role)):
+			return b
+	return -1
