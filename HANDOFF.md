@@ -1,4 +1,4 @@
-# Bad Juju — handoff (Nov 26, 2026)
+# Bad Juju — handoff (Nov 29, 2026)
 
 **What it is:** Bad Juju is a co-op zombie survival game made in Godot 4.7.2 (GDScript). It ships as a web build (threads, COOP/COEP) and an Android build. The game opens on a forest main menu. Clicking Campaign pans the camera into a night swamp, then the story starts: Old Man Jones (OMJ), the watch, and the camp. Day and night waves, loot, building and co-op follow.
 
@@ -102,6 +102,18 @@ Rollback: `git checkout pre-polyhaven-world` (tag on 47880bc, the commit before 
 - The third-person follow arm was collapsing to ~0 when the hull was pressed into a tree. `_camera_clear` returned the hit point (or a point 0.4 m back toward the pivot), and `EnvCamClamp.apply` then wrote `camera.global_position` after the lerp, so the eye teleported into the mesh and snapped back to full length on step-off. Walk and run, worst sideways and diagonal-back.
 - Fix in `scripts/env/env_cam_clamp.gd` and `scripts/main.gd`: the ray still shortens for layer-1 solids (trunks, rocks) with a 0.35 m margin, but the arm never goes below 2 m from the head pivot, so it cannot enter the body. `apply()` no longer teleports the live camera; the existing follow lerp eases in and out. The player's collision (and child bodies) is excluded. Poly Haven ferns and grass have no colliders, so they were filling the frame after a trunk collapse, not eating the ray themselves.
 - Headless proof: `godot --headless --path . --script tools/cam_arm_test.gd`. Pressed against a trunk in the clip directions, the old arm was ~0.01–0.07 m and the new arm stays at 2.0 m. Open path unchanged.
+
+## Playthrough fixes (Nov 29, 2026, t172u)
+From the $1000 DebugBot run (`/workspace/bj-play1k/bot.log` on the box):
+- **Radiation deaths / stale targets.** All 16 deaths were the zones_v1 night gas (`scripts/map/night_gas.gd`: at night the safe circle shrinks to 40 m around (-340,-70), plus camp (-250,-70) r26 and `map_safe_ground` spots). The bot died there because it kept walking to the old FM radio spot (-246,-186, outside the north seal, `Radio.SPOTS`), the shop fallback point (-210,-70, no shop in forest), and its death bag at night. Forest-only now: no old mission radio is placed and no town jobs are generated (`main._place_radio`, `_mission_dawn`), the radio button / J key stay off, the HUD hint no longer says "find the radio" (`SurvivalGuide.hint(..., radio_live)`), and the night hint says to stay at camp or the spawn grove. `World.has_shop()` is false without a ShopMarker, so "Enter store" (solo and co-op) and the bot's shop logic are off; "Enter warehouse" is off in forest-only. The bot skips its death bag while the night gas covers it. Night gas itself is unchanged.
+- **HUD.** `hud_live.gd` `sync()` failed to compile (`var village: =` from a Variant), which broke `main.gd` and made every `HudLive.sync` call error. Typed as `Node`.
+- **Arm IK.** `Bones.find` only knew humanoid-profile names; Ch01 (`mixamorig12_*`), Ch02 (`mixamorig_*`) and Agent Jones (`character.fbx`, `mixamorig12_*`) keep Mixamo names. It now falls back to the Mixamo name with any `mixamorig*` prefix. `CombatPose.setup` turns IK/grip off cleanly if a bone is still missing.
+- **Elite zombie tint** used `modulate` on a Node3D; now `body.set_tint`.
+- **rusty_metal_02** only ships in `assets/cc0/web_1k`; `ThemePBR` falls back to web_1k on native too when the full material is missing (web already did). No new textures.
+- **Follow camera, live eye.** The target arm never went under 2 m, but the lerped live eye did (down to 1.59 m) when the target swung around a trunk, and a long frame could jump it in one step. `main.gd` now caps the lerp step at 0.5 and pushes the live eye radially back out to `EnvCamClamp.MIN_DIST` in play (no jump to the target). `tools/cam_arm_test.gd` still passes.
+- **Bot stalls.** Pine trunks (`DeepForest/Trunks_pine`) and `PH_Rocks` are not cut into the navmesh, so bot paths go straight through them; the bot now sidesteps perpendicular when stuck, logs what blocked it, and also unsticks on the way to camp.
+- Proof runs (seed 1337, speed 8, fresh save): $500 reached on day 2, 0 deaths, 3 stalls (trunks), no script errors; a $1000 run (seed 7) reached day 4 night with 0 deaths and the live arm never under 3.0 m over 513 trunk-hit frames.
+- **DebugBot** accepts a fresh new game at `Profile.START_COINS` (40) and still refuses any other start cash and `--god/--cash/--give/--day/--teleport/--fight`. It also logs `CAM` lines (live arm, target arm, desired arm, ray hit distance, `UNDER_MIN` / `SNAP` flags) and a final `CAMSTATS`.
 
 ## Open items
 - **Swamp still needs a forest pass.** Brandon: "placement is bad it needs to appear like a forest not just leaves". There should be visible trunks at the near, mid and far bands, nothing dark in the lens mid-pan, and no bright grass band.

@@ -1,5 +1,10 @@
 class_name DebugBot
 extends Node
+# Headless autoplayer for measured runs (--bot). Every THINK seconds it picks
+# one target (kite, death bag, machine, shop, mission, radio, loot, camp),
+# paths there on the navmesh, logs to user://<save>_bot.txt and quits at
+# --bot-target cash, death, or the day/second limit. A measured run must
+# start from an untouched new game (START_COINS, no debug flags).
 
 
 
@@ -45,6 +50,10 @@ var shop_cooldown: = 0.0
 var store_trip: = false
 var build_cooldown: = 0.0
 var ammo_preparation: = ""
+# Follow-camera probe: arm = eye distance from the head pivot.
+var cam_stats: = {"frames": 0, "hit_frames": 0, "min_live": INF, "min_target": INF, "under_min": 0, "snaps": 0, "sum_live": 0.0, "hit_sum_live": 0.0}
+var _cam_last_live: = -1.0
+var _cam_log_t: = 0.0
 
 
 func setup(main: Node, max_days: int, daily_grant: = 0) -> void :
@@ -61,7 +70,7 @@ func setup(main: Node, max_days: int, daily_grant: = 0) -> void :
 	g.weather.lightning.rng.seed = g.debug_seed
 	note("start coins=%d difficulty=%s" % [g.profile.coins, g.run.get("difficulty", "?")])
 	note("CONFIG seed=%d speed=%s grant=%d god=%s target=%d" % [g.debug_seed, Engine.time_scale, daily_grant, g.debug_god, g.debug_bot_target])
-	if initial_cash != 0 or daily_grant != 0 or g.debug_god or g.debug_cash >= 0 or g.debug_give != "" or g.debug_day > 0 or g.debug_teleport != "" or g.debug_fight:
+	if initial_cash != Profile.START_COINS or daily_grant != 0 or g.debug_god or g.debug_cash >= 0 or g.debug_give != "" or g.debug_day > 0 or g.debug_teleport != "" or g.debug_fight:
 		push_error("Measured bot runs require a fresh profile and unmodified gameplay")
 		finished = true
 		g.get_tree().quit(1)
@@ -97,6 +106,7 @@ func tick(delta: float) -> void :
 	if g.mode != "play":
 		dir = Vector2.ZERO
 		return
+	_cam_probe(delta)
 	if g.run.day != last_day:
 		if last_day >= 0:
 			note("DAY SUMMARY day %d earned $%d" % [last_day, g.profile.coins - day_start_coins])
@@ -268,7 +278,7 @@ func _choose_target() -> void :
 	if z and not armed and z.position.distance_to(p) < 3.0 * maxf(1.0, z.t.height * 0.9) - 0.25:
 		_set_target(p, "melee spacing")
 		return
-	if not run.bag.is_empty():
+	if not run.bag.is_empty() and not (night and _gassed(Vector3(run.bag.pos[0], 0, run.bag.pos[1]))):
 		_set_target(Vector3(run.bag.pos[0], 0, run.bag.pos[1]), "death bag")
 		return
 	if _machine_job(night) != "":
@@ -280,7 +290,7 @@ func _choose_target() -> void :
 		_upgrade_machine()
 	if _prepare_ammo_for_shop():
 		return
-	if shop_cooldown <= 0 and (ammo_preparation == "return" or Policy.needs_shop(g.profile, run)) and Policy.can_shop(run, g.cycle.phase, g.cycle.t, g.cycle.length(), g.world.get_shop_point()):
+	if g.world.has_shop() and shop_cooldown <= 0 and (ammo_preparation == "return" or Policy.needs_shop(g.profile, run)) and Policy.can_shop(run, g.cycle.phase, g.cycle.t, g.cycle.length(), g.world.get_shop_point()):
 		if World.in_dead_zone(g.world.get_shop_point()):
 			if g.cycle.t + _store_eta(p) > g.cycle.length() - 20.0:
 				shop_cooldown = 60.0
@@ -398,6 +408,44 @@ func _store_eta(p: Vector3) -> float:
 
 
 
+func _cam_probe(delta: float) -> void:
+	if g.camera == null or g.has_meta("forest_cam") or not g.is_inside_tree():
+		_cam_last_live = -1.0
+		return
+	var pivot: Vector3 = g.player.position + Vector3(0, EnvCamClamp.PIVOT_HEIGHT, 0)
+	var want: Vector3 = g.player.position + Platform.orbit_offset(g.cam_offset, g.cam_yaw, g.cam_pitch)
+	var live: = (g.camera.global_position as Vector3).distance_to(pivot)
+	var tgt: = (g.cam_pos as Vector3).distance_to(pivot)
+	var q: = PhysicsRayQueryParameters3D.create(pivot, want, EnvCamClamp.MASK, EnvCamClamp.exclude_actor(g.player))
+	var hit: Dictionary = g.get_world_3d().direct_space_state.intersect_ray(q)
+	var hit_dist: = pivot.distance_to(hit.position) if not hit.is_empty() else -1.0
+	cam_stats.frames += 1
+	cam_stats.sum_live += live
+	cam_stats.min_live = minf(cam_stats.min_live, live)
+	cam_stats.min_target = minf(cam_stats.min_target, tgt)
+	var flag: = ""
+	if live < EnvCamClamp.MIN_DIST - 0.05 or tgt < EnvCamClamp.MIN_DIST - 0.05:
+		cam_stats.under_min += 1
+		flag = "UNDER_MIN"
+	if _cam_last_live >= 0.0 and absf(live - _cam_last_live) > 1.0:
+		cam_stats.snaps += 1
+		flag += " SNAP %.2f->%.2f" % [_cam_last_live, live]
+	_cam_last_live = live
+	if hit_dist >= 0.0:
+		cam_stats.hit_frames += 1
+		cam_stats.hit_sum_live += live
+	_cam_log_t -= delta
+	if flag != "" or (hit_dist >= 0.0 and _cam_log_t <= 0.0):
+		_cam_log_t = 2.0
+		note("CAM live=%.2f target=%.2f want=%.2f hit_dist=%.2f speed=%.1f %s" % [live, tgt, want.distance_to(pivot), hit_dist, g.player.velocity.length() if "velocity" in g.player else 0.0, flag])
+
+
+# True when the night gas front (zones_v1 night_gas) burns at p right now.
+func _gassed(p: Vector3) -> bool:
+	var mz = g.world.map_zones
+	return mz != null and preload("res://scripts/map/night_gas.gd").amount(p, mz.night_r, mz.safe_extra) > 0.0
+
+
 func _inside(p: Vector3) -> bool:
 	return MapLayout.SAFE_RECT.has_point(Vector2(p.x, p.z))
 
@@ -447,17 +495,29 @@ func _steer(delta: float) -> void :
 
 	stuck_t += delta
 	if stuck_t > 8.0:
-		if p.distance_to(stuck_from) < 1.5 and target_name != "camp":
+		if p.distance_to(stuck_from) < 1.5 and (target_name != "camp" or p.distance_to(t) > 6.0):
 			stats.stalls += 1
-			note("STALL heading to %s at %s (path %d points)" % [target_name, p, path.size()])
-			detour = Vector2.from_angle(randf() * TAU)
-			detour_t = 2.0
+			note("STALL heading to %s at %s (path %d points) blocked by %s" % [target_name, p, path.size(), _blocker(p, dir)])
+			# Trunks / rocks are not cut into the navmesh, so the path runs straight
+			# through them: sidestep perpendicular, alternating sides.
+			detour = Vector2(-dir.y, dir.x) * (1.0 if stats.stalls % 2 == 0 else -1.0) if dir != Vector2.ZERO else Vector2.from_angle(randf() * TAU)
+			detour_t = 1.5
 			if target_name == "loot":
 				for m: LootMarker in g.loot._loot_markers():
 					if m.position.distance_to(t) < 2.0:
 						blacklist[m.get_instance_id()] = true
 		stuck_t = 0.0
 		stuck_from = p
+
+
+func _blocker(p: Vector3, d: Vector2) -> String:
+	var from: = p + Vector3(0, 0.9, 0)
+	var q: = PhysicsRayQueryParameters3D.create(from, from + Vector3(d.x, 0, d.y) * 2.0, 0xFFFFFFFF, EnvCamClamp.exclude_actor(g.player))
+	var hit: Dictionary = g.get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return "nothing"
+	var c: Object = hit.collider
+	return "%s at %s" % [(c as Node).get_path() if c is Node else str(c), hit.position]
 
 
 func _skirt_pockets(p: Vector3, d: Vector2, t: Vector3) -> Vector2:
@@ -480,7 +540,7 @@ func _skirt_pockets(p: Vector3, d: Vector2, t: Vector3) -> Vector2:
 func _prepare_ammo_for_shop() -> bool:
 	if ammo_preparation == "":
 		return false
-	if not Policy.can_shop(g.run, g.cycle.phase, g.cycle.t, g.cycle.length(), g.world.get_shop_point()) or g._nearest_zombie() != null:
+	if not g.world.has_shop() or not Policy.can_shop(g.run, g.cycle.phase, g.cycle.t, g.cycle.length(), g.world.get_shop_point()) or g._nearest_zombie() != null:
 		ammo_preparation = ""
 		return false
 	if ammo_preparation == "return":
@@ -601,6 +661,7 @@ func _finish() -> void :
 	if not Profile.write_atomic("user://%s_bot.json" % g.debug_save, JSON.stringify(report, "\t"), false):
 		g.get_tree().quit(1)
 		return
+	note("CAMSTATS %s" % JSON.stringify(cam_stats))
 	note("FINISHED %s" % [stats])
 	note("RESULT %s" % JSON.stringify(report))
 	g.get_tree().quit()

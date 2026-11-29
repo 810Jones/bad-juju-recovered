@@ -1,5 +1,8 @@
 class_name CombatPose
 extends SkeletonModifier3D
+# Procedural upper-body layer on top of the clips: arm two-bone IK for aim,
+# swing, throw, reload, relaxed/talk arms and the watch look, plus a small
+# spine yaw/pitch. Also computes `grip` / `grip_dir` for the held weapon.
 
 
 
@@ -60,6 +63,11 @@ var _R: = Vector3(-1, 0, 0)
 func setup(sk: Skeleton3D) -> void :
 	for n in ["Hips", "Spine2", "Neck", "RightArm", "RightForeArm", "RightHand", "LeftArm", "LeftForeArm", "LeftHand", "RightHandMiddle1"]:
 		_b[n] = Bones.find(sk, n)
+		if _b[n] < 0:
+			# A rig without this bone gets no IK/grip; _b empty skips the modifier.
+			push_warning("CombatPose: no %s bone on %s, IK off" % [n, sk.get_path()])
+			_b.clear()
+			return
 	var a: = sk.get_bone_global_rest(_b.RightArm).origin
 	var e: = sk.get_bone_global_rest(_b.RightForeArm).origin
 	var h: = sk.get_bone_global_rest(_b.RightHand).origin
@@ -225,6 +233,8 @@ func _process_modification_with_delta(delta: float) -> void :
 
 
 func _update_grip(sk: Skeleton3D, F: Vector3) -> void :
+	if _b.is_empty():
+		return
 	var hand: = sk.get_bone_global_pose(_b.RightHand).origin
 	var palm: = sk.get_bone_global_pose(_b.RightHandMiddle1).origin
 	grip = hand.lerp(palm, 0.6)
