@@ -80,6 +80,7 @@ Rollback: `git checkout pre-polyhaven-world` (tag on 47880bc, the commit before 
 
 ## Forest-only HUD and forest pass (Nov 29, 2026)
 - Objectives: hospital/factory key hunts (`HudLive.objectives`) stay off the panel, and village day-unlocks are deferred (`EnvWorld._due_regions`), while `forest_only` is on. They were appearing on day 2 inside the sealed forest.
+- Running: Mixamo walk/run/sprint clips still carried hip travel (~1.67 m walk, ~3.14 m run per loop) while the body also moved in world space, so the mesh ran ahead and snapped back each cycle. `AnimLibrary._in_place` now strips that XZ travel on looped clips and sets `authored_speed` from the stripped distance.
 ## Open items
 - **Swamp still needs a forest pass.** Brandon: "placement is bad it needs to appear like a forest not just leaves". There should be visible trunks at the near, mid and far bands, nothing dark in the lens mid-pan, and no bright grass band.
 - **Mixamo leftovers:** crouch, the old-man walk, rifle aim, and pickup are not in this character set, so those clips are still placeholders. Turn-in-place clips are packed but not driven, because facing snaps to the move direction. Low health has no clip.

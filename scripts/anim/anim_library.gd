@@ -48,6 +48,10 @@ static func build(model_key: String, sk: Skeleton3D) -> Dictionary:
 			clip_name = role + "_f"
 		if real and real.has_animation(clip_name):
 			a = _adapt(kind, clip_name, real.get_animation(clip_name), sk)
+			# Mixamo pack left traveling hip motion on walk/run. The body already
+			# moves in world space, so the mesh ran ahead and snapped back each loop.
+			if bool(spec.get("loop", false)):
+				a = _in_place(a, role)
 			sources[role] = "mixamo"
 		elif real and spec.has("alias") and real.has_animation(str(spec.alias.role)):
 
@@ -117,6 +121,78 @@ static func _adapt(kind: String, role: String, src: Animation, sk: Skeleton3D) -
 	return a
 
 
+# Lock hip XZ travel to the first key so looped locomotion stays in place.
+# Vertical bob and side sway are kept. authored_speed is the stripped travel, for gait rate.
+static func _is_hips_track(anim: Animation, ti: int) -> bool:
+	if anim.track_get_type(ti) != Animation.TYPE_POSITION_3D:
+		return false
+	var path: = String(anim.track_get_path(ti))
+	var colon: = path.rfind(":")
+	var bone: = path.substr(colon + 1).to_lower() if colon >= 0 else path.to_lower()
+	return bone == "hips" or bone.ends_with("_hips")
+
+
+static func _in_place(src: Animation, _role: String) -> Animation:
+	if src == null or src.has_meta("in_place"):
+		return src
+	var hip: = -1
+	for ti in src.get_track_count():
+		if src.track_get_type(ti) != Animation.TYPE_POSITION_3D:
+			continue
+		if _is_hips_track(src, ti):
+			hip = ti
+			break
+	if hip < 0 or src.track_get_key_count(hip) < 2:
+		return src
+	var v0: Variant = src.track_get_key_value(hip, 0)
+	var v1: Variant = src.track_get_key_value(hip, src.track_get_key_count(hip) - 1)
+	if typeof(v0) != TYPE_VECTOR3 or typeof(v1) != TYPE_VECTOR3:
+		return src
+	var start: Vector3 = v0
+	var endp: Vector3 = v1
+	var travel: = Vector2(endp.x - start.x, endp.z - start.z).length()
+	if travel < 0.15:
+		return src
+	var a: = _copy_anim(src)
+	var dt: = maxf(a.length, 0.001)
+	for ti in a.get_track_count():
+		if a.track_get_type(ti) != Animation.TYPE_POSITION_3D:
+			continue
+		if not _is_hips_track(a, ti):
+			continue
+		var c: = a.track_get_key_count(ti)
+		var a0: Vector3 = a.track_get_key_value(ti, 0)
+		var a1: Vector3 = a.track_get_key_value(ti, c - 1)
+		for k in c:
+			var t: = a.track_get_key_time(ti, k)
+			var v: Vector3 = a.track_get_key_value(ti, k)
+			var f: = clampf(t / dt, 0.0, 1.0)
+			v.x -= (a1.x - a0.x) * f
+			v.z -= (a1.z - a0.z) * f
+			a.track_set_key_value(ti, k, v)
+	a.set_meta("authored_speed", snappedf(travel / dt, 0.01))
+	a.set_meta("speed_source", "root")
+	a.set_meta("in_place", true)
+	return a
+
+
+static func _copy_anim(src: Animation) -> Animation:
+	var a: = Animation.new()
+	a.length = src.length
+	a.loop_mode = src.loop_mode
+	a.step = src.step
+	for m in src.get_meta_list():
+		a.set_meta(m, src.get_meta(m))
+	for ti in src.get_track_count():
+		var nt: = a.add_track(src.track_get_type(ti))
+		a.track_set_path(nt, src.track_get_path(ti))
+		a.track_set_interpolation_type(nt, src.track_get_interpolation_type(ti))
+		a.track_set_enabled(nt, src.track_is_enabled(ti))
+		for k in src.track_get_key_count(ti):
+			a.track_insert_key(nt, src.track_get_key_time(ti, k), src.track_get_key_value(ti, k), src.track_get_key_transition(ti, k))
+	return a
+
+
 static func has_real(kind: String, role: String) -> bool:
 	var real: = real_library(kind)
 	if real == null:
@@ -132,6 +208,8 @@ static func _alias(kind: String, role: String, spec: Dictionary, real: Animation
 	var al: Dictionary = spec.alias
 	var src_role: = str(al.role)
 	var base: = _adapt(kind, src_role, real.get_animation(src_role), sk)
+	if bool(spec.get("loop", false)):
+		base = _in_place(base, src_role)
 	var rate: = float(al.get("rate", 1.0))
 	var trim: Array = al.get("trim", [])
 	var want_loop: = bool(spec.get("loop", false))
