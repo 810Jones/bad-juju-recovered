@@ -1,12 +1,7 @@
 {
   "jones_name": "Agent Jones",
   "intro": "Easy. I dragged you to the fire. The air out there will put you down.",
-  "choices": [
-    {"id": "take", "text": "Take the pistol"},
-    {"id": "fists", "text": "I'll use my fists"}
-  ],
-  "took": "Then keep it pointed away from me.",
-  "fists": "Your hands, then. Stay close to the pit.",
+  "choices": [],
   "generator": "Start the generator",
   "generator_prompt": "Repair the generator",
   "generator_done": "The generator is running.",

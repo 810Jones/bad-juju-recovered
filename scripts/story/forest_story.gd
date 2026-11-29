@@ -195,49 +195,21 @@ func _open_talk() -> void:
 	game.set_meta("forest_lock", true)
 	_jones_say("%s: %s" % [str(lines.get("jones_name", "Agent Jones")), str(lines.get("intro", ""))])
 	_clear_choices()
-	choice_box.visible = true
-	for c in lines.get("choices", []):
-		if typeof(c) != TYPE_DICTIONARY:
-			continue
-		var b: = Button.new()
-		b.text = str(c.get("text", ""))
-		b.custom_minimum_size = Vector2(220, 44)
-		var id: = str(c.get("id", ""))
-		b.pressed.connect(_choose.bind(id))
-		choice_box.add_child(b)
-
-
-func _choose(id: String) -> void:
-	var st: Dictionary = ensure(game.run)
-	if id == "take":
-		st.pistol = true
-		st.fists = false
-		game.run.pistol_owned = true
-		game.run.weapon = "pistol"
-		game.run.gun = "pistol"
-		if typeof(game.run.get("guns", [])) != TYPE_ARRAY or not game.run.guns.has("pistol"):
-			game.run.guns = ["pistol"]
-		game.run.ammo_clip = 12
-		game.run.ammo_reserve = 24
-		_jones_say(str(lines.get("took", "")))
-	else:
-		st.pistol = false
-		st.fists = true
-		game.run.weapon = "melee"
-		game.run.pistol_owned = false
-		game.run.guns = []
-		game.run.ammo_clip = 0
-		_jones_say(str(lines.get("fists", "")))
-	_clear_choices()
 	choice_box.visible = false
-	# Fade to black, snap the play camera, then fade up so the pull-back does not hitch or pop.
-	# _choose is started from Button.pressed, which keeps this coroutine running.
-	await get_tree().create_timer(1.2).timeout
+	# No pistol/fists choice. After the intro line, fade to the play camera.
+	get_tree().create_timer(2.8).timeout.connect(_finish_talk)
+
+
+func _finish_talk() -> void:
+	if game == null or typeof(game.get("run")) != TYPE_DICTIONARY:
+		return
+	if str(ensure(game.run).step) != "talk":
+		return
 	await _release_to_play()
 
 
-# After the Agent Jones choice: keep the screen black until the play camera has drawn a
-# few frames (pipelines were warmed during load). Story lines and choices are unchanged.
+# After the Agent Jones talk: keep the screen black until the play camera has drawn a
+# few frames (pipelines were warmed during load). Wake and the OMJ Q&A are unchanged.
 func _release_to_play() -> void:
 	var t0: = Time.get_ticks_msec()
 	if fade:
