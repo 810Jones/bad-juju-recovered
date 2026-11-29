@@ -1485,7 +1485,7 @@ func _update_hud() -> void :
 		"title": Season.title(run.day, cycle.phase), 
 		"stage": Progression.headline(run), 
 		"hint": _forest_or_guide_hint(), 
-		"radio_found": run.get("radio_found", false), "jobs_open": Missions.available(run.day), 
+		"radio_found": run.get("radio_found", false) and not world.forest_only, "jobs_open": Missions.available(run.day), 
 		"clock": "%d:%02d to %s" % [int(cycle.length() - cycle.t) / 60, int(cycle.length() - cycle.t) % 60, "dawn" if cycle.phase == "night" else "night"], 
 		"hp": run.hp, "max_hp": _max_hp(), "hunger": run.hunger, "money": profile.coins, 
 		"day": run.day, "clip": _clip(), "reserve": _reserve(), "reloading_flag": 1 if run.reloading > 0 else 0, 
@@ -1832,7 +1832,8 @@ func _spawn_zombie(type: String) -> void :
 		z.hp = NightSpawner.elite_hp(type, run.day, run)
 		z.set_meta("elite", true)
 		z.set_meta("elite_pay", NightSpawner.elite_pay(type, run.day))
-		z.modulate = Color(1.15, 0.85, 0.35)
+		if z.body and z.body.has_method("set_tint"):
+			z.body.set_tint(Color(1.15, 0.85, 0.35))
 	z.position = spawner.pick_point(_outside_pos())
 
 	if machine and cycle.phase == "night" and type != "boss":
@@ -2455,7 +2456,7 @@ func _unhandled_input(event: InputEvent) -> void :
 			KEY_B:
 				_build_defense()
 			KEY_J:
-				if run.get("radio_found", false):
+				if run.get("radio_found", false) and not world.forest_only:
 					_open_board()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if is_chat_open():
@@ -2571,7 +2572,7 @@ func _coop_at_shop_for(who: Player) -> bool:
 		return false
 	if who.get_meta("in_shop", false):
 		return true
-	return CoopSession.at_shop_door(who.position, world.get_shop_point(), SHOP_DOOR_RANGE)
+	return world.has_shop() and CoopSession.at_shop_door(who.position, world.get_shop_point(), SHOP_DOOR_RANGE)
 
 
 func _nearest_zombie() -> Zombie:
@@ -3244,7 +3245,14 @@ func _process(delta: float) -> void :
 	# Lerp the live eye to the (already cleared) target. Do not re-clamp the
 	# live camera here: that used to teleport the arm to 0 against a trunk
 	# and snap it back to full length the moment the player stepped off.
-	camera.position = camera.position.lerp(cam_pos, minf(1, delta * follow))
+	# Cap the step so a long (hitch / time-scaled) frame eases instead of jumping.
+	camera.position = camera.position.lerp(cam_pos, minf(0.5, delta * follow))
+	if mode == "play" and player and not has_meta("forest_cam"):
+		# The lerp chord can cut inside MIN_DIST when the target swings around a
+		# trunk; push the live eye radially back out (no jump to the target).
+		var arm: Vector3 = camera.position - (player.position + Vector3(0, EnvCamClamp.PIVOT_HEIGHT, 0))
+		if arm.length() > 0.001 and arm.length() < EnvCamClamp.MIN_DIST:
+			camera.position += arm.normalized() * (EnvCamClamp.MIN_DIST - arm.length())
 	cam_look = cam_look.lerp(cam_target, minf(1, delta * follow))
 	camera.look_at(cam_look)
 	elapsed += delta
@@ -4243,7 +4251,7 @@ const SHOP_DOOR_RANGE: = 5.0
 
 
 func _near_shop() -> bool:
-	return not run.is_empty() and player.position.distance_to(world.get_shop_point()) < SHOP_DOOR_RANGE
+	return not run.is_empty() and world.has_shop() and player.position.distance_to(world.get_shop_point()) < SHOP_DOOR_RANGE
 
 
 
@@ -4779,7 +4787,7 @@ func _forest_or_guide_hint() -> String:
 	var story_hint: = ForestStory.objective(self)
 	if story_hint != "":
 		return story_hint
-	return SurvivalGuide.hint(run, profile.tutorial_done, cycle.phase)
+	return SurvivalGuide.hint(run, profile.tutorial_done, cycle.phase, not world.forest_only)
 
 
 func _interact_text() -> String:
@@ -4817,7 +4825,7 @@ func _interact_text() -> String:
 		return _late_pass_text()
 	if _near_shop():
 		return "Enter store"
-	if warehouse == null and player.position.distance_to(world.get_warehouse_point()) < WAREHOUSE_DOOR_RANGE:
+	if warehouse == null and not world.forest_only and player.position.distance_to(world.get_warehouse_point()) < WAREHOUSE_DOOR_RANGE:
 		return "Enter warehouse"
 	if warehouse and warehouse.near_exit(player.position):
 		return "Leave warehouse"
@@ -4917,7 +4925,8 @@ func _place_radio() -> void :
 	if radio_node:
 		radio_node.queue_free()
 		radio_node = null
-	if run.is_empty() or ( not run.radio_found and not Missions.available(run.day)):
+	# Radio.SPOTS and the job zones are in the old town map; forest-only has no radio.
+	if run.is_empty() or world.forest_only or ( not run.radio_found and not Missions.available(run.day)):
 		return
 	radio_node = Radio.new()
 	add_child(radio_node)
@@ -5036,12 +5045,14 @@ func _update_run_props(delta: float) -> void :
 
 
 func _mission_dawn() -> void :
-	if run.day == Missions.FIRST_DAY and not run.radio_found:
+	if world.forest_only:
+		run.missions = []
+	elif run.day == Missions.FIRST_DAY and not run.radio_found:
 		_place_radio()
 		ui.toast("Your radio picked up a signal. Find the FM radio.")
 		ui.flash_banner("A signal in the static")
 		audio.play("radio_static", null, -4)
-	if run.radio_found:
+	if run.radio_found and not world.forest_only:
 		run.missions = Missions.generate(run.day, mission_rng, Difficulty.reward_mult(run), _unlocked_regions())
 
 	mission_nest.clear()
