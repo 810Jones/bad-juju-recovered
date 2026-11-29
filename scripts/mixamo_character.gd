@@ -15,6 +15,7 @@ const MODELS: = {
 
 	"survivor_m": preload("res://assets/chars/survivor/survivor_m.glb"), 
 	"survivor_f": preload("res://assets/chars/survivor/survivor_f.glb"), 
+	"agent_jones": preload("res://assets/chars/jones/agent_jones.scn"), 
 }
 
 

@@ -40,6 +40,11 @@ const ACTS: = {"eat": ["eat", "upper"], "drink": ["drink", "upper"], "med": ["us
 
 func setup(p_height_mult: = 1.0) -> void :
 	height_mult = p_height_mult
+	# Agent Jones uses his own Mixamo mesh. The player stays on Ch01 / Ch02.
+	if has_meta("agent_jones"):
+		_build("agent_jones")
+		play("idle")
+		return
 	apply_look(Wardrobe.default_look())
 	play("idle")
 
@@ -475,6 +480,8 @@ func _tint_surfaces(tint: Color) -> void:
 
 
 func apply_look(look: Variant) -> void :
+	if body_key == "agent_jones":
+		return
 	var l: = Wardrobe.normalize(look)
 	if Wardrobe.model_key(l) != body_key:
 		_build(Wardrobe.model_key(l))

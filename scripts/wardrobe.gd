@@ -11,7 +11,7 @@ const BUZZ: = preload("res://assets/chars/survivor/survivor_buzz.gdshader")
 const REFS: JSON = preload("res://assets/chars/survivor/refs.json")
 
 const MODELS: = ["survivor_m", "survivor_f"]
-const HEIGHTS: = {"survivor_m": 1.8, "survivor_f": 1.68}
+const HEIGHTS: = {"survivor_m": 1.8, "survivor_f": 1.68, "agent_jones": 1.8}
 const TONES: = [Color("f6d5bc"), Color("e9b993"), Color("cf9366"), Color("a86f45"), Color("764a2c"), Color("4b2e1c")]
 const HAIR_COLORS: = [Color("1c1311"), Color("4b2d1b"), Color("8b5a2b"), Color("d1a24f"), Color("8d221c"), Color("bdbdbd")]
 const EYE_COLORS: = [Color("3b2a1a"), Color("2f5f93"), Color("3f7d3c"), Color("7b7b7b")]
