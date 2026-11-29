@@ -69,6 +69,7 @@ func setup(p_model_key: String, target_height: = 1.8) -> void :
 		aabb = a if first else aabb.merge(a)
 		first = false
 	for mi in meshes:
+		_solidify_mesh(mi)
 		_add_far_lod(mi)
 	height = target_height
 	model.scale = Vector3.ONE * (target_height / maxf(aabb.size.y, 0.01))
@@ -86,6 +87,45 @@ func setup(p_model_key: String, target_height: = 1.8) -> void :
 	var built: = AnimLibrary.build(model_key, skeleton)
 	sources = built.sources
 	anim.add_animation_library("", built.lib)
+
+
+
+# The male survivor imported with albedo alpha 0.8 and ALPHA_DEPTH_PRE_PASS
+# on body, shirt, pants and shoes, so the player read as a ghost. Hair and
+# lashes keep a scissor. Body parts are forced opaque with alpha 1.
+func _solidify_mesh(mi: MeshInstance3D) -> void:
+	var keep: = _keeps_alpha(String(mi.name))
+	if mi.material_override is StandardMaterial3D:
+		var over: StandardMaterial3D = (mi.material_override as StandardMaterial3D).duplicate()
+		_solidify_mat(over, keep)
+		mi.material_override = over
+	if mi.mesh == null:
+		return
+	for i in mi.mesh.get_surface_count():
+		var src: Material = mi.get_active_material(i)
+		if src is StandardMaterial3D:
+			var d: StandardMaterial3D = src.duplicate()
+			_solidify_mat(d, keep)
+			mi.set_surface_override_material(i, d)
+
+
+func _keeps_alpha(mesh_name: String) -> bool:
+	var n: = mesh_name.to_lower()
+	return n.find("lash") >= 0 or n.find("hair") >= 0
+
+
+func _solidify_mat(m: StandardMaterial3D, keep_alpha: bool) -> void:
+	var c: = m.albedo_color
+	c.a = 1.0
+	m.albedo_color = c
+	if keep_alpha:
+		if m.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED:
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+			m.alpha_scissor_threshold = 0.5
+	else:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+		m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_DISABLED
+		m.proximity_fade_enabled = false
 
 
 func _add_far_lod(src: MeshInstance3D) -> void:
