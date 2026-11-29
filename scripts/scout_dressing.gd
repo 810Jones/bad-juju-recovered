@@ -44,12 +44,13 @@ static func _forest(world: Node3D, root: Node3D, low: bool) -> void :
 
 
 
-	_place_piece(world, n, "fir_tree_01", "fir_tree_01_c_LOD0", Vector3(-375, 0, -40), 0.2, 1.0, "trunk")
-	_place_piece(world, n, "fir_tree_01", "fir_tree_01_c_LOD0", Vector3(-300, 0, -96), 1.1, 0.9, "trunk")
-	_place_piece(world, n, "fir_tree_01", "fir_tree_01_c_LOD0", Vector3(-392, 0, 16), 0.6, 1.05, "trunk")
-
-	_place_piece(world, n, "pine_sapling_small", "pine_sapling_small_a", Vector3(-325, 0, -28), 0.4, 1.0, "sapling")
-	_place_piece(world, n, "pine_sapling_small", "pine_sapling_small_b", Vector3(-360, 0, 18), 2.2, 1.1, "sapling")
+	# Extra CC0 firs and saplings fight the Poly Haven pine stand, so they stay off when that pack is in.
+	if not EnvPolyhaven.available():
+		_place_piece(world, n, "fir_tree_01", "fir_tree_01_c_LOD0", Vector3(-375, 0, -40), 0.2, 1.0, "trunk")
+		_place_piece(world, n, "fir_tree_01", "fir_tree_01_c_LOD0", Vector3(-300, 0, -96), 1.1, 0.9, "trunk")
+		_place_piece(world, n, "fir_tree_01", "fir_tree_01_c_LOD0", Vector3(-392, 0, 16), 0.6, 1.05, "trunk")
+		_place_piece(world, n, "pine_sapling_small", "pine_sapling_small_a", Vector3(-325, 0, -28), 0.4, 1.0, "sapling")
+		_place_piece(world, n, "pine_sapling_small", "pine_sapling_small_b", Vector3(-360, 0, 18), 2.2, 1.1, "sapling")
 	if low:
 		return
 	_place(world, n, "fern_02", Vector3(-328, 0, -28), 0.3, 1.0, "none")
@@ -79,10 +80,11 @@ static func _bound_forest(world: Node3D, root: Node3D, _low: bool) -> void:
 		if x < -350.0 or x > -294.0:
 			_place(world, n, "modular_chainlink_fence", Vector3(x, 0, 56), 0.0, 1.0, "aabb")
 		x += 22.0
-	var z: = -180.0
-	while z < 48.0:
-		_place_piece(world, n, "fir_tree_01", "fir_tree_01_c_LOD0", Vector3(-430, 0, z), 0.3, 1.0, "trunk")
-		z += 28.0
+	if not EnvPolyhaven.available():
+		var z: = -180.0
+		while z < 48.0:
+			_place_piece(world, n, "fir_tree_01", "fir_tree_01_c_LOD0", Vector3(-430, 0, z), 0.3, 1.0, "trunk")
+			z += 28.0
 
 
 static func _school_gate(root: Node3D) -> void:

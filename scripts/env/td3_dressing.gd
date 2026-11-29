@@ -251,9 +251,11 @@ static func build(world: Node3D, low: bool) -> Dictionary:
 				tw.set_loops()
 				tw.tween_property(spin, "rotation", axis * TAU, 7.0).from(Vector3.ZERO)
 			st["windmill_axis"] = axis
-	# Forest dressing: conifer, birch, rocks outside the menu/spawn clear and the swamp.
-	var lists: = [["conifer", 22.0, 30.0, 40 if low else 80, 3.5], ["white_birch", 12.0, 17.0, 30 if low else 60, 2.5],
-		["big_stone", 1.0, 1.8, 20 if low else 40, 2.0], ["moss_rock", 1.6, 2.6, 16 if low else 30, 2.0], ["small_rock", 0.4, 0.8, 30 if low else 60, 0.8]]
+	# Forest dressing. Poly Haven pines already fill the sealed forest, so the
+	# 3TD conifer / birch / flower mix stays off in that case. Rocks can stay.
+	var lists: = [["big_stone", 1.0, 1.8, 20 if low else 40, 2.0], ["moss_rock", 1.6, 2.6, 16 if low else 30, 2.0], ["small_rock", 0.4, 0.8, 30 if low else 60, 0.8]]
+	if not EnvPolyhaven.available():
+		lists = [["conifer", 22.0, 30.0, 40 if low else 80, 3.5], ["white_birch", 12.0, 17.0, 30 if low else 60, 2.5]] + lists
 	var region: = Rect2(-436, -196, 412, 250)
 	var taken: Array = []
 	for L in lists:
@@ -285,9 +287,9 @@ static func build(world: Node3D, low: bool) -> Dictionary:
 				_collide(body, Transform3D(Basis(), Vector3(q.x, 0, q.y)), Vector3(ab.size.x * sc * 0.7, ab.size.y * sc * 0.8, ab.size.z * sc * 0.7), false)
 		_place(root, d, xs, "TD3_" + str(L[0]), 220.0 if float(L[1]) > 5.0 else 110.0)
 		st[str(L[0])] = xs.size()
-	# Grass and flower MultiMesh in two clearings.
-	var grass: = _bake("field_grass")
-	var flower: = _bake("prairie_flower")
+	# Grass and flower MultiMesh in two clearings (not used with the Poly Haven forest).
+	var grass: = {} if EnvPolyhaven.available() else _bake("field_grass")
+	var flower: = {} if EnvPolyhaven.available() else _bake("prairie_flower")
 	for ci in CLEARINGS.size():
 		var c: Vector3 = CLEARINGS[ci]
 		for pair in [[grass, 220 if low else 420, 0.7, "TD3Grass"], [flower, 60 if low else 130, 0.55, "TD3Flowers"]]:
