@@ -46,11 +46,13 @@ func setup(g: Node) -> void :
 	extras = EnvCamp.new()
 	add_child(extras)
 	extras.setup(g)
-	for k in EnvLayout.KEYS:
-		var prop: = _key_prop(k)
-		prop.position = EnvLayout.key_position(k)
-		g.world.add_child(prop)
-		key_props[k] = prop
+	# Village key props sit on house plots. Forest-only does not place them.
+	if g.world and not bool(g.world.get_meta("forest_only", true)):
+		for k in EnvLayout.KEYS:
+			var prop: = _key_prop(k)
+			prop.position = EnvLayout.key_position(k)
+			g.world.add_child(prop)
+			key_props[k] = prop
 
 
 
@@ -242,10 +244,13 @@ func interact(text: String) -> bool:
 	return false
 
 
-const SITE_LOADING_MIN_MS: = 1800
+const SITE_LOADING_MIN_MS: = 0
 
 
 func enter_site(s: String) -> void :
+
+	if game and game.world and bool(game.world.get_meta("forest_only", true)):
+		return
 	if game.mode != "play" or _local_in or _busy or not EnvMissions.can_enter(game.run, s):
 		return
 	if site and site_name != s:

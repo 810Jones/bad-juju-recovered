@@ -378,10 +378,12 @@ func _ready() -> void :
 
 	coop.scope_changed.connect( func(id, home): if coop_avatars.has(id) and is_instance_valid(coop_avatars[id]): coop_avatars[id].visible = home)
 	coop.friends_view_received.connect(_on_friends_view_received)
-	_show_loading()
+	# One boot sequence: Bad Juju holds while the forest loads, then one bar, then the menu.
+	# On web the HTML shell owns the title clock; do not hand off on the first frame.
+	_boot_started_msec = Time.get_ticks_msec()
+	if ui:
+		ui.show_boot_title()
 
-	if OS.has_feature("web"):
-		RenderingServer.frame_post_draw.connect(_web_loader_handoff, CONNECT_ONE_SHOT)
 	if debug_tour != "" and DisplayServer.get_name() != "headless":
 		await get_tree().process_frame
 		await _take_shot("%s/%s-loading.png" % [shot_out, debug_tour], false)
@@ -423,10 +425,11 @@ func _ready() -> void :
 	ui.throw_pressed.connect(_throw)
 	weather.build_embers(Vector3(0, -80, 0))
 	embers = weather.embers
-	# Loading screen stays up until the town and the shader warm-up are finished.
-	ui.show_screen("loading")
+	# Forest loads under the Bad Juju title. The bar appears after the 5s hold.
+	if ui:
+		ui.show_boot_title()
 	await _prepare_town()
-	_hide_loading()
+	await _finish_boot_overlay()
 	_on_resize()
 	_enter_menu()
 	camera.position = cam_pos
@@ -539,16 +542,15 @@ func _ensure_campaign() -> void :
 	_campaign_building = true
 	seed(1337)
 	world.forest_only = true
-	world.swamp_open = _saved_school_passed()
-	world.set_meta("forest_only", not world.swamp_open)
-	if world.swamp_open and not Expansions.unlocked.has("swamp"):
-		Expansions.unlocked.append("swamp")
-		Expansions.revision += 1
+	world.swamp_open = false
+	world.set_meta("forest_only", true)
 	await world.build_async( func(_step, frac):
 		if ui:
 			ui.set_loading("", 0.35 + frac * 0.45)
+		_boot_set_progress(0.35 + frac * 0.45)
 	)
-	ContainerPlacer.place(world)
+	if not world.forest_only:
+		ContainerPlacer.place(world)
 	env_world = EnvWorld.new()
 	add_child(env_world)
 	env_world.setup(self)
@@ -609,6 +611,7 @@ func _prepare_town() -> void:
 	await get_tree().process_frame
 	if ui:
 		ui.set_loading("", 0.02)
+	_boot_set_progress(0.02)
 	var paths: PackedStringArray = _town_paths()
 	for path in paths:
 		ResourceLoader.load_threaded_request(path)
@@ -635,6 +638,8 @@ func _prepare_town() -> void:
 	if ui:
 		ui.set_loading("", 0.86)
 	await _warm_menu_pipelines()
+	# Compile the play-camera forest now so Campaign does not need a second loading screen.
+	await _warm_play_forest()
 	_town_ready = true
 	_town_running = false
 	if ui:
@@ -643,9 +648,15 @@ func _prepare_town() -> void:
 
 func _town_paths() -> PackedStringArray:
 	var out: = PackedStringArray()
-	for root in ["res://assets/env", "res://assets/cc0", "res://assets/items", "res://assets/audio"]:
+	# Forest boot only. Town, village, swamp, and CC0 building packs stay on disk.
+	for root in ["res://assets/env/polyhaven", "res://assets/chars"]:
 		_collect_res(root, out)
-	for extra in ["res://assets/anim/player.res", "res://assets/anim/zombie.res", "res://assets/anim/boss.res"]:
+	for extra in [
+		"res://assets/anim/player.res",
+		"res://assets/anim/zombie.res",
+		"res://assets/anim/boss.res",
+		"res://assets/ui/splash.png",
+	]:
 		if ResourceLoader.exists(extra):
 			out.append(extra)
 	for path in GameAudio.paths():
@@ -714,7 +725,7 @@ func _warm_menu_pipelines() -> void:
 	var menu_env: Environment = env.duplicate()
 	menu_env.fog_enabled = true
 	var warm_t: = Time.get_ticks_msec()
-	await world.warm_pipelines(warm_view, camera.fov, get_viewport(), menu_env, World.WARM_FAR, false, 12)
+	await world.warm_pipelines(warm_view, camera.fov, get_viewport(), menu_env, World.WARM_MENU_FAR, false, 12)
 	print("load: shader warm-up %d ms, ready at %d ms" % [Time.get_ticks_msec() - warm_t, Time.get_ticks_msec()])
 
 
@@ -784,8 +795,11 @@ func _place_loading_bar() -> void :
 
 
 func _hide_loading() -> void :
-	loading_zombie.queue_free()
-	loading_zombie = null
+	if loading_zombie:
+		loading_zombie.queue_free()
+		loading_zombie = null
+	if ui:
+		ui.hide_boot()
 	env.fog_enabled = true
 	camera.far = 3000
 	if shot_path != "" and OS.get_environment("BJ_FOREST_FRAME") == "" and OS.get_environment("BJ_WAKE_SHOT") == "" and OS.get_environment("BJ_LB_SAMPLE") == "" and OS.get_environment("BJ_CHAR_SHOT") == "":
@@ -831,64 +845,46 @@ func _menu_shot_reel() -> void :
 const MENU_LOAD_SECONDS: = 0.8
 const MENU_LOAD_STEPS: = 6
 
+var _boot_started_msec: = 0
+
 
 func _start_from_menu() -> void :
 	if create_in_run:
 		_finish_create_in_run()
 		return
-	await _via_loading("Heading out", _on_start)
-
-
+	await _go_play(_on_start)
 
 
 func _start_from_difficulty() -> void :
-	if mode == "loading" or loading_zombie != null:
+	if mode == "loading":
 		return
-	if ui:
-		ui.set_loading("Heading out", 0.0)
-	await _via_loading("Heading out", _on_start)
+	await _go_play(_on_start)
 
 
 func _load_game_from_menu() -> void :
-	await _via_loading("Loading your run", _on_load_game)
+	await _go_play(_on_load_game)
 
 
 func _via_loading(step: String, then: Callable) -> void :
-	if mode == "loading" or loading_zombie != null:
-		return
-	mode = "loading"
-	_show_loading()
-	ui.set_loading(step, 0.0)
+	# Kept for any leftover callers. Campaign start uses _go_play, with no second loading screen.
+	await _go_play(then)
+
+
+func _go_play(then: Callable) -> void :
 	if not _town_ready:
+		if ui:
+			ui.show_boot_bar()
 		await _prepare_town()
-	for i in MENU_LOAD_STEPS:
-		ui.set_loading(step, 0.6 * i / float(MENU_LOAD_STEPS - 1))
-		_place_loading_bar()
-		await get_tree().create_timer(MENU_LOAD_SECONDS / MENU_LOAD_STEPS).timeout
-
-	if loading_zombie:
-		loading_zombie.queue_free()
-		loading_zombie = null
-	env.fog_enabled = true
-	camera.far = 3000
-
-
-
-	ui.hold_loading(true)
+		if ui:
+			ui.hide_boot()
 	then.call()
 	if mode == "play" and not run.is_empty():
-		mode = "intro"
-		# Compile the play-camera forest (Poly Haven LODs, splat, cards) behind the loading
-		# screen. The menu warm uses the menu eye, so the first play pull-back after Agent
-		# Jones used to hitch on first draw of those pipelines.
+		# Play-forest warm already ran during the boot title+bar. If a short
+		# hitch remains, wait without putting a full loading screen back up.
 		await _warm_play_forest()
-		await _settle_after_load()
-		if mode == "intro":
-			mode = "play"
-	ui.hold_loading(false)
-	if mode == "play" and not _maybe_wake_intro():
-		ui.show_screen("play")
-		_update_hud()
+		if not _maybe_wake_intro():
+			ui.show_screen("play")
+			_update_hud()
 
 
 const SETTLE_MIN_MS: = 700
@@ -1034,9 +1030,38 @@ func _end_omj_intro() -> void :
 	ForestStory.begin_after_opening(self)
 
 
+const BOOT_TITLE_MS: = 5000
+const BOOT_BAR_FLASH_MS: = 400
+
+
 func _web_loader_handoff() -> void :
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("if (window.bjGameReady) { window.bjGameReady(); }", true)
+
+
+func _boot_set_progress(frac: float) -> void :
+	if ui:
+		ui.set_loading("", frac)
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("if (window.bjSetProgress) { window.bjSetProgress(%s); }" % snapped(frac, 0.01), true)
+
+
+func _finish_boot_overlay() -> void :
+	if OS.has_feature("web"):
+		_boot_set_progress(1.0)
+		_web_loader_handoff()
+		if ui:
+			ui.hide_boot()
+		return
+	var held: = Time.get_ticks_msec() - _boot_started_msec
+	if held < BOOT_TITLE_MS:
+		await get_tree().create_timer(float(BOOT_TITLE_MS - held) / 1000.0).timeout
+	if ui:
+		ui.show_boot_bar()
+		ui.set_loading("", 1.0)
+	await get_tree().create_timer(float(BOOT_BAR_FLASH_MS) / 1000.0).timeout
+	if ui:
+		ui.hide_boot()
 
 
 func _update_loading(delta: float) -> void :
@@ -1599,9 +1624,6 @@ func on_school_passed() -> void:
 		return
 	run["school_passed"] = true
 	_save_run()
-	if ui:
-		ui.toast("The swamp is open")
-	world.open_beyond_forest()
 
 
 func _on_start() -> void :
@@ -4266,6 +4288,8 @@ func _ensure_shop_fields() -> void :
 
 
 func _enter_shop() -> void :
+	if world and world.forest_only:
+		return
 	if mode != "play":
 		return
 	for z in zombies:
@@ -4433,6 +4457,8 @@ func _outside_pos() -> Vector3:
 
 
 func _enter_warehouse() -> void :
+	if world and world.forest_only:
+		return
 	if mode != "play" or warehouse:
 		return
 	for z in zombies:
@@ -4550,10 +4576,8 @@ func _light_warehouse() -> void :
 	env.background_color = Color.BLACK
 
 
-func _fake_load(step: String) -> void :
-	for i in 11:
-		ui.set_loading(step, i / 10.0)
-		await get_tree().create_timer(0.09).timeout
+func _fake_load(_step: String) -> void :
+	return
 
 
 func _shop_stash_for(id: String) -> Dictionary:
@@ -5278,6 +5302,8 @@ func _restore_solo_saves() -> void :
 
 
 func _coop_boot() -> void :
+	# Multiplayer is parked. Do not host, join, or start a relay session.
+	return
 	if coop_bind_explicit != "":
 		var refused: = CoopSession.bind_error(coop_bind_explicit)
 		if refused != "":

@@ -352,6 +352,8 @@ func get_hiding_spots(day: int) -> Array[Dictionary]:
 
 
 func get_container_slots() -> Array[Dictionary]:
+	if forest_only or bool(get_meta("forest_only", false)):
+		return []
 	var slots: Array[Dictionary] = []
 	for zone in MapLayout.LOOT:
 		var c: Vector3 = MapLayout.ZONES[zone]["center"]
@@ -1388,6 +1390,9 @@ func _seal_span(root: Node3D, span_name: String, at: Vector3, size: Vector3) -> 
 
 
 func open_beyond_forest() -> void:
+
+	# Forest-only: never load the town, village, or swamp from a school gate.
+	return
 	if get_node_or_null("Swamp") != null and swamp_open:
 		var south: = get_node_or_null("ForestSeal/South")
 		if south:

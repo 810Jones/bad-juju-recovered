@@ -359,6 +359,7 @@ var _title_splash_running: = false
 var vignette: TextureRect
 var sky: MenuSky
 var loading_panel: Control
+var boot_splash: TextureRect
 var loading_bar: ProgressBar
 var loading_tip: Label
 
@@ -1614,9 +1615,82 @@ func _look_row(field: String, title: String) -> Control:
 
 
 func set_loading(_step: String, frac: float) -> void :
-	loading_bar.value = frac
+	if loading_bar:
+		loading_bar.value = frac
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("if (window.bjSetProgress) { window.bjSetProgress(%s); }" % snapped(frac, 0.01), true)
 
 
+
+
+func _ensure_boot_splash() -> void :
+	if boot_splash != null or loading_panel == null:
+		return
+	boot_splash = TextureRect.new()
+	boot_splash.name = "BootSplash"
+	boot_splash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	boot_splash.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	boot_splash.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	boot_splash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if ResourceLoader.exists("res://assets/ui/splash.png"):
+		boot_splash.texture = load("res://assets/ui/splash.png")
+	loading_panel.add_child(boot_splash)
+	loading_panel.move_child(boot_splash, 1)
+
+
+func show_boot_title() -> void :
+	# On web the HTML #bj-title card holds the 5s Bad Juju beat.
+	if OS.has_feature("web"):
+		if loading_panel:
+			loading_panel.visible = false
+		return
+	if loading_panel == null:
+		return
+	_ensure_boot_splash()
+	loading_panel.visible = true
+	if loading_zombie_rect:
+		loading_zombie_rect.visible = false
+	if loading_tip:
+		loading_tip.visible = false
+	if loading_bar:
+		loading_bar.visible = false
+	if loading_place_box:
+		loading_place_box.visible = false
+	if boot_splash:
+		boot_splash.visible = true
+
+
+func show_boot_bar() -> void :
+	if OS.has_feature("web"):
+		if loading_panel:
+			loading_panel.visible = false
+		JavaScriptBridge.eval("if (window.bjShowBar) { window.bjShowBar(); }", true)
+		return
+	if loading_panel == null:
+		return
+	_ensure_boot_splash()
+	loading_panel.visible = true
+	if loading_zombie_rect:
+		loading_zombie_rect.visible = false
+	if loading_tip:
+		loading_tip.visible = false
+	if loading_bar:
+		loading_bar.visible = true
+	if boot_splash:
+		boot_splash.visible = true
+
+
+func hide_boot() -> void :
+	if boot_splash:
+		boot_splash.visible = false
+	if loading_panel:
+		loading_panel.visible = false
+	if loading_zombie_rect:
+		loading_zombie_rect.visible = true
+	if loading_tip:
+		loading_tip.visible = true
+	if loading_bar:
+		loading_bar.visible = true
 
 
 func place_loading_under(_feet: Vector2) -> void :
@@ -1905,8 +1979,9 @@ func _build_menu() -> void :
 	over_btn.pressed.connect( func(): new_game_pressed.emit())
 	over_btn.visible = false
 	multiplayer_btn = _menu_button("Multiplayer", "")
-	multiplayer_btn.pressed.connect( func(): show_menu_screen("multiplayer"))
-	_style_menu_filled(multiplayer_btn, false)
+	multiplayer_btn.visible = false
+	multiplayer_btn.disabled = true
+	# In-world coming soon lives on the camp notice board, not a grayed-out button.
 	quit_btn = _menu_button("Quit", "")
 	quit_btn.pressed.connect( func(): get_tree().quit())
 	quit_btn.visible = false
@@ -1916,7 +1991,6 @@ func _build_menu() -> void :
 	main_box.add_child(resume_btn)
 	main_box.add_child(play_btn)
 	main_box.add_child(over_btn)
-	main_box.add_child(multiplayer_btn)
 	main_box.add_child(quit_btn)
 	v.add_child(main_box)
 	town_bar = ProgressBar.new()
@@ -2209,14 +2283,13 @@ func _menu_box(lit: bool) -> StyleBoxFlat:
 
 func _fade_in_menu() -> void :
 	var vp: = get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1280, 720)
+	# Boot already held Bad Juju for 5s. Do not play a second title splash.
+	_end_title_splash()
 	if vp.y > vp.x or vp.x < 520.0:
-		# The full-screen title splash covers the forest and the buttons on a phone.
-		_end_title_splash()
 		for c in menu_panel.get_children():
 			if c is CanvasItem:
 				(c as CanvasItem).modulate.a = 1.0
 		return
-	_play_title_splash()
 	var items: = menu_panel.get_children()
 	var delay: = MENU_TITLE_SECONDS * 0.75
 	for c in items:
@@ -3342,6 +3415,8 @@ func submit_favorite(public_id: String, favored: bool) -> void :
 
 
 func show_menu_screen(which: String) -> void :
+	if which in ["multiplayer", "private", "private_create", "private_join"]:
+		which = "menu"
 	menu_screen = which
 
 	show_screen("menu")
@@ -3360,31 +3435,31 @@ func _apply_menu_boxes() -> void :
 	if menu_hint:
 		menu_hint.visible = false
 	if multiplayer_box:
-		multiplayer_box.visible = which == "multiplayer"
+		multiplayer_box.visible = false
 	if leaderboard_box:
 		leaderboard_box.visible = which == "leaderboard"
 	if which == "leaderboard":
 		_refresh_leaderboard()
 	if private_box:
-		private_box.visible = which == "private"
+		private_box.visible = false
 	if private_create_box:
-		private_create_box.visible = which == "private_create"
+		private_create_box.visible = false
 	if private_join_box:
-		private_join_box.visible = which == "private_join"
+		private_join_box.visible = false
 	if dev_box:
 		dev_box.visible = dev_menu and which == "menu"
 	if host_btn:
-		host_btn.visible = dev_menu
+		host_btn.visible = false
 	if host_lan_btn:
-		host_lan_btn.visible = dev_menu
+		host_lan_btn.visible = false
 	if join_ip:
-		join_ip.visible = dev_menu
+		join_ip.visible = false
 	if join_password:
-		join_password.visible = dev_menu
+		join_password.visible = false
 	if join_btn:
-		join_btn.visible = dev_menu
+		join_btn.visible = false
 	if session_browser:
-		session_browser.visible = dev_menu
+		session_browser.visible = false
 	if over_btn:
 		over_btn.visible = false
 	if resume_btn:

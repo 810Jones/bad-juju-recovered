@@ -23,14 +23,10 @@ static func place(world: Node3D) -> void :
 	world.add_child(root)
 	var low: bool = ZONES.low_quality()
 	_forest(world, root, low)
-	if not bool(world.get_meta("forest_only", false)):
-		_swamp(world, root, low)
-	else:
+	if bool(world.get_meta("forest_only", true)):
 		_bound_forest(world, root, low)
-	_school(world, root, low)
-	_school_gate(root)
-	_underground(world, root, low)
-	_debris(world, root, low)
+	# Forest-only: do not instantiate the ruined school, its swamp gate,
+	# the crypt, or the roadside wreckage. Assets stay on disk.
 	_pickups(world, root, low)
 	_camp_and_big(world, root, low)
 
