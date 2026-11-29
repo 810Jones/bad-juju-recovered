@@ -119,7 +119,7 @@ const LOADING_TIPS: = [
 	"Search homes for supplies. Stay inside the green line.", 
 	"Eat before dark. An empty stomach costs health.", 
 	"Red rings on the ground warn of a heavy swing. Step out of them.", 
-	"The radio offers paid jobs from day 3.", 
+	"Night gas closes in after dark. Stay at camp or the spawn grove.", 
 	"Spitters attack from range. Close the distance or break line of sight.", 
 	"Every kill pays cash. Spend it on guns and ammo.", 
 ]
