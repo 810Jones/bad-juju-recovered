@@ -60,7 +60,7 @@ func on_run_ready() -> void :
 	if game.run.is_empty():
 		return
 	Expansions.ensure(game.run)
-	for r in Expansions.due_for_day(int(game.run.get("day", 1))):
+	for r in _due_regions():
 		Expansions.unlock(r)
 	game.run.env.unlocked = Expansions.unlocked.duplicate()
 	breath = EnvWater.new_breath()
@@ -158,11 +158,20 @@ func update(delta: float) -> void :
 	_update_hud()
 
 
+# Day-gated regions stay locked while the forest seal is up, so hospital/factory
+# key hunts are not given before the village exists.
+func _due_regions() -> Array:
+	var due: Array = Expansions.due_for_day(int(game.run.get("day", 1)))
+	if game.world and bool(game.world.get("forest_only")):
+		return due.filter(func(r): return r == "forest")
+	return due
+
+
 func on_dawn() -> void :
 	if game.run.is_empty():
 		return
 	Expansions.ensure(game.run)
-	for r in Expansions.due_for_day(int(game.run.day)):
+	for r in _due_regions():
 		if Expansions.unlock(r):
 
 			if r == EnvMissions.SITE_UNLOCK_REGION:

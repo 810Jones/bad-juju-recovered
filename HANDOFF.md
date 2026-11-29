@@ -77,6 +77,9 @@ Rollback: `git checkout pre-polyhaven-world` (tag on 47880bc, the commit before 
 - Play-camera forest pipelines (tree LODs, splat, foliage cards) are warmed behind the loading screen (`Main._warm_play_forest`), not on the first pull-back after the Agent Jones talk. That talk still fades to black, snaps the play camera, and fades up. The placeholder green moss-trunk cylinders (`MossTrunks` in `zones_v1_node.gd`) are not placed while the Poly Haven trees are present.
 - Shots: `tools/forest_shots.gd` (BJ_SHOT=<prefix>, BJ_STORY=1). The software-GL render shows play prims about 1.1M vs 0.42M before (fps numbers there are meaningless). Check fps on a phone.
 
+
+## Forest-only HUD and forest pass (Nov 29, 2026)
+- Objectives: hospital/factory key hunts (`HudLive.objectives`) stay off the panel, and village day-unlocks are deferred (`EnvWorld._due_regions`), while `forest_only` is on. They were appearing on day 2 inside the sealed forest.
 ## Open items
 - **Swamp still needs a forest pass.** Brandon: "placement is bad it needs to appear like a forest not just leaves". There should be visible trunks at the near, mid and far bands, nothing dark in the lens mid-pan, and no bright grass band.
 - **Mixamo leftovers:** crouch, the old-man walk, rifle aim, and pickup are not in this character set, so those clips are still placeholders. Turn-in-place clips are packed but not driven, because facing snaps to the move direction. Low health has no clip.
