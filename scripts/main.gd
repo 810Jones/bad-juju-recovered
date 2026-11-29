@@ -1031,7 +1031,7 @@ func _end_omj_intro() -> void :
 
 
 const BOOT_TITLE_MS: = 5000
-const BOOT_BAR_FLASH_MS: = 400
+const BOOT_BAR_FLASH_MS: = 1200
 
 
 func _web_loader_handoff() -> void :

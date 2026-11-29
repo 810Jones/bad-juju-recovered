@@ -1661,6 +1661,7 @@ func show_boot_title() -> void :
 
 
 func show_boot_bar() -> void :
+	# After the 5s Bad Juju title: walker + tips + bar. No second title, no extra splash.
 	if OS.has_feature("web"):
 		if loading_panel:
 			loading_panel.visible = false
@@ -1668,16 +1669,17 @@ func show_boot_bar() -> void :
 		return
 	if loading_panel == null:
 		return
-	_ensure_boot_splash()
 	loading_panel.visible = true
+	if boot_splash:
+		boot_splash.visible = false
 	if loading_zombie_rect:
-		loading_zombie_rect.visible = false
+		loading_zombie_rect.visible = true
 	if loading_tip:
-		loading_tip.visible = false
+		loading_tip.visible = true
 	if loading_bar:
 		loading_bar.visible = true
-	if boot_splash:
-		boot_splash.visible = true
+	if loading_place_box:
+		loading_place_box.visible = false
 
 
 func hide_boot() -> void :

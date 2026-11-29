@@ -222,13 +222,15 @@ const engine = new Engine(GODOT_CONFIG);
 	// b2-menu-polish: same tips as the in-game loading screen (GameUI.LOADING_TIPS in scripts/ui.gd;
 	// tools/test_web_shell_loader.gd fails if the two lists drift apart).
 	const BJ_TIPS = ["Search homes for supplies. Stay inside the green line.", "Eat before dark. An empty stomach costs health.", "Red rings on the ground warn of a heavy swing. Step out of them.", "The radio offers paid jobs from day 3.", "Spitters attack from range. Close the distance or break line of sight.", "Every kill pays cash. Spend it on guns and ammo."];
-	// Bad Juju holds for 5s while the pck and forest load underneath, then one bar, then the menu.
+	// Locked order: Bad Juju 5s (load underneath), then the walker+tips loading screen, then the menu.
 	const BJ_TITLE_MS = 5000;
+	const BJ_ZOMBIE_MIN_MS = 1200;
 	let bjStarted = false;
 	let bjGameDrawn = false;
 	let bjDone = false;
 	let bjTitleAt = Date.now();
 	let bjBarShown = false;
+	let bjZombieAt = 0;
 	let bjPct = 0;
 	function bjHide() { if (!bjDone) { bjDone = true; setStatusMode('hidden'); } }
 	function bjSetPct(p) {
@@ -239,11 +241,12 @@ const engine = new Engine(GODOT_CONFIG);
 	function bjShowBar() {
 		if (bjBarShown) { return; }
 		bjBarShown = true;
+		bjZombieAt = Date.now();
 		if (bjTitle) { bjTitle.classList.add('gone'); setTimeout(function () { if (bjTitle && bjTitle.parentNode) { bjTitle.remove(); } }, 350); }
 		if (bjLoad) { bjLoad.classList.add('on'); }
 		var z = document.getElementById('bj-zombie');
-		if (z) { z.style.display = 'none'; }
-		if (bjTip) { bjTip.style.display = 'none'; }
+		if (z) { z.style.display = ''; }
+		if (bjTip) { bjTip.style.display = ''; }
 	}
 	window.bjShowBar = bjShowBar;
 	window.bjSetProgress = function (frac) {
@@ -257,7 +260,8 @@ const engine = new Engine(GODOT_CONFIG);
 		setTimeout(function () {
 			bjShowBar();
 			bjSetPct(100);
-			setTimeout(bjHide, 400);
+			var hold = Math.max(0, BJ_ZOMBIE_MIN_MS - (Date.now() - bjZombieAt));
+			setTimeout(bjHide, hold);
 		}, remain);
 	};
 	const bjTitle = document.getElementById('bj-title');
