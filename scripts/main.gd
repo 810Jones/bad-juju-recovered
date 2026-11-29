@@ -1434,7 +1434,9 @@ func _frame_camera(which: String) -> void :
 
 				look = Vector3(0.35, 0, -0.1)
 			cam_target = p + Platform.orbit_offset(look, cam_yaw, cam_pitch)
-			cam_pos = _camera_clear(p + Vector3(0, 1.6, 0), cam_pos)
+			# Follow eye: orbit behind the back, then shorten for trees/solids.
+			# The arm keeps a minimum length so it cannot collapse into the body.
+			cam_pos = _camera_clear(p + Vector3(0, EnvCamClamp.PIVOT_HEIGHT, 0), cam_pos)
 			if play_cam_kick > 0.0 and not ui.reduced_flash:
 				var k: = play_cam_kick * play_cam_kick * 0.12
 				var jolt: = Vector3(sin(elapsed * 91.0), cos(elapsed * 77.0), sin(elapsed * 63.0)) * k
@@ -2500,23 +2502,13 @@ func _is_look_drag(event: InputEvent) -> bool:
 
 
 func _camera_clear(from: Vector3, to: Vector3) -> Vector3:
+	# World solids on layer 1 (tree trunks, rocks) can shorten the follow arm.
+	# Ferns and grass have no colliders, so they should not eat the camera.
+	# The player's own hull is excluded. Length never drops below MIN_DIST.
 	if not is_inside_tree() or get_world_3d() == null:
 		return to
 	var space: = get_world_3d().direct_space_state
-	if space == null:
-		return to
-	var q: = PhysicsRayQueryParameters3D.create(from, to)
-	q.collide_with_areas = false
-	q.collision_mask = 1
-	if player:
-		q.exclude = [player.get_rid()]
-	var hit: = space.intersect_ray(q)
-	if hit.is_empty():
-		return to
-	var back: Vector3 = from - hit.position
-	if back.length() < 0.05:
-		return hit.position
-	return hit.position + back.normalized() * 0.4
+	return EnvCamClamp.clamp_pos(space, to, cam_look, EnvCamClamp.exclude_actor(player), from)
 
 
 func _apply_look_relative(dx: float, dy: float) -> void :
@@ -3249,10 +3241,11 @@ func _process(delta: float) -> void :
 			player.rotation.y += delta * 0.35
 		_run_sweep(delta)
 	var follow: = Platform.camera_lerp_rate(float(profile.settings.get("look_smoothing", Platform.SMOOTH_DEFAULT)) if profile else Platform.SMOOTH_DEFAULT)
+	# Lerp the live eye to the (already cleared) target. Do not re-clamp the
+	# live camera here: that used to teleport the arm to 0 against a trunk
+	# and snap it back to full length the moment the player stepped off.
 	camera.position = camera.position.lerp(cam_pos, minf(1, delta * follow))
 	cam_look = cam_look.lerp(cam_target, minf(1, delta * follow))
-	if mode == "play":
-		EnvCamClamp.apply(self)
 	camera.look_at(cam_look)
 	elapsed += delta
 	for c in debug_clicks.duplicate():
