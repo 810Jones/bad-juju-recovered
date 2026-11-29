@@ -28,13 +28,13 @@ static func spawn_bg(m: Node) -> void :
 	var side_a: = -1.0 if randf() < 0.5 else 1.0
 	var phase_a: = randf()
 	var phase_b: = fposmod(phase_a + randf_range(0.35, 0.65), 1.0)
-	var a: = _new_zombie(m, "walker", "zombie_romero")
+	var a: = _new_zombie(m, "walker", "zombie_walker_gaunt")
 	a.set_meta("mz", {
 		"who": "A", "state": "wait", "t": randf_range(0.15, 0.7), "side": side_a,
 		"pace": randf_range(0.85, 1.15), "phase": phase_a,
 		"depth": randf_range(8.5, 11.5), "heading": randf_range(-0.35, 0.35),
 	})
-	var b: = _new_zombie(m, "walker", "zombie_girl")
+	var b: = _new_zombie(m, "runner", "zombie_runner_lean")
 	b.set_meta("mz", {
 		"who": "B", "state": "wait", "t": randf_range(0.35, 1.1), "side": - side_a,
 		"pace": randf_range(0.85, 1.15), "phase": phase_b,
@@ -44,19 +44,31 @@ static func spawn_bg(m: Node) -> void :
 	b.visible = false
 
 
+# Play-model libraries are built from zombie.res roles and may omit the
+# menu-only mz_* clips. Copy those clips onto the character if missing.
+static func _ensure_menu_clips(mc: MixamoCharacter) -> void:
+	if mc.anim.has_animation("mz_walk"):
+		return
+	if not ResourceLoader.exists("res://assets/anim/zombie.res"):
+		return
+	var real: AnimationLibrary = load("res://assets/anim/zombie.res")
+	var dest: AnimationLibrary = mc.anim.get_animation_library("")
+	if dest == null:
+		dest = AnimationLibrary.new()
+		mc.anim.add_animation_library("", dest)
+	for n in real.get_animation_list():
+		if n.begins_with("mz_") and not dest.has_animation(n):
+			dest.add_animation(n, real.get_animation(n))
+
+
 static func _new_zombie(m: Node, kind: String, model_key: = "") -> Zombie:
 	var z: = Zombie.new()
 	m.add_child(z)
 	z.init_zombie(kind, 3, m.skins, model_key)
 	z.scale = SCALE
-	var lib_path: = "res://assets/anim/%s.res" % model_key
 	var mc: = z.body
-	if model_key != "" and mc.animating and ResourceLoader.exists(lib_path):
-
-		mc.anim.stop()
-		mc.anim.remove_animation_library("")
-		mc.anim.add_animation_library("", load(lib_path))
-		mc.current_anim = ""
+	if mc and mc.animating:
+		_ensure_menu_clips(mc)
 		var a: = mc.anim.get_animation("mz_walk")
 		if a and a.has_meta("root_motion"):
 			var rm: PackedVector3Array = a.get_meta("root_motion")

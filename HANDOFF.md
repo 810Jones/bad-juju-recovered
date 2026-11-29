@@ -83,6 +83,7 @@ Rollback: `git checkout pre-polyhaven-world` (tag on 47880bc, the commit before 
 - Running: Mixamo walk/run/sprint clips still carried hip travel (~1.67 m walk, ~3.14 m run per loop) while the body also moved in world space, so the mesh ran ahead and snapped back each cycle. `AnimLibrary._in_place` now strips that XZ travel on looped clips and sets `authored_speed` from the stripped distance.
 - Trees: playable forest grid tightened (`EnvNature.FOREST_STEP` 6.0 → 4.5, `FOREST_FILL` 0.85 → 0.92) so there are more Poly Haven pine_a / pine_b / fir_a in the sealed forest.
 - Tree scale: Poly Haven pines/firs grow with distance from the fire-pit camp (`EnvPolyhaven.scale_from_camp`, ~0.92x near to ~1.55x at 110 m+). Trunk colliders use the same factor.
+- Menu zombies: background walkers now use the play models (`zombie_walker_gaunt` and `zombie_runner_lean`) instead of the old `zombie_romero` / `zombie_girl` pair. Menu mz_* clips are copied on if the built library doesn't have them. The two stay out of phase.
 ## Open items
 - **Swamp still needs a forest pass.** Brandon: "placement is bad it needs to appear like a forest not just leaves". There should be visible trunks at the near, mid and far bands, nothing dark in the lens mid-pan, and no bright grass band.
 - **Mixamo leftovers:** crouch, the old-man walk, rifle aim, and pickup are not in this character set, so those clips are still placeholders. Turn-in-place clips are packed but not driven, because facing snaps to the move direction. Low health has no clip.
