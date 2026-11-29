@@ -105,11 +105,23 @@ func _box() -> Vector2:
 	return s
 
 
+# World +X is screen-right and +Z is screen-down when the map is north-up
+# (N is -Z). In round (watch) style the map is heading-up: the player's
+# forward becomes screen-up, and the compass letters travel around the rim.
+func _rel_to_map(rel: Vector2) -> Vector2:
+	if not round_style:
+		return rel
+	var a: = - (player_yaw + PI)
+	var ca: = cos(a)
+	var sa: = sin(a)
+	return Vector2(rel.x * ca - rel.y * sa, rel.x * sa + rel.y * ca)
+
+
 func _to_map(p: Vector3) -> Vector2:
 	var box: = _box()
 	if round_style:
 		var kr: = box.x / ROUND_SPAN
-		return box * 0.5 + (Vector2(p.x, p.z) - Vector2(player_pos.x, player_pos.z)) * kr
+		return box * 0.5 + _rel_to_map(Vector2(p.x, p.z) - Vector2(player_pos.x, player_pos.z)) * kr
 	var safe: Rect2 = EnvMinimap.bounds()
 	var k: = minf(box.x / maxf(1.0, safe.size.x), box.y / maxf(1.0, safe.size.y))
 	var origin: = (box - safe.size * k) * 0.5
@@ -173,7 +185,7 @@ func _draw() -> void :
 	var me: = _to_map(player_pos)
 	if zombie_range < ZOMBIE_RANGE:
 		draw_arc(me, zombie_range * (br.x - tl.x) / maxf(1.0, safe.size.x), 0, TAU, 32, Color(0.85, 0.85, 0.85, 0.4), 1.2)
-	var fwd: = Vector2(sin(player_yaw), cos(player_yaw))
+	var fwd: = Vector2(0, -1) if round_style else Vector2(sin(player_yaw), cos(player_yaw))
 	var side: = Vector2(fwd.y, - fwd.x)
 	var arrow: = PackedVector2Array([me + fwd * 9, me - fwd * 5 + side * 5.5, me - fwd * 2, me - fwd * 5 - side * 5.5])
 	draw_colored_polygon(arrow, C_PLAYER)
@@ -183,9 +195,7 @@ func _draw() -> void :
 		_draw_compass(box)
 		return
 
-	var font: = get_theme_default_font()
-	draw_string(font, Vector2(box.x - 22, 16), "N", HORIZONTAL_ALIGNMENT_LEFT, 20, 14, C_LABEL)
-	draw_line(Vector2(box.x - 16, 18), Vector2(box.x - 16, 28), Color(0.9, 0.3, 0.25), 2)
+	_draw_heading_rose(box)
 	draw_rect(Rect2(Vector2.ZERO, box), Color(1, 1, 1, 0.28), false, 1.5)
 
 
@@ -218,7 +228,31 @@ func _draw_compass(box: Vector2) -> void :
 		draw_line(c + dir * (r - 2.0), c + dir * (r - 2.0 - l), Color(C_GLOW, 0.75 if i % 6 == 0 else 0.4), 1.6)
 	draw_arc(c, r - 1.5, 0, TAU, 64, Color(0.02, 0.05, 0.03, 0.9), 3.0)
 	draw_arc(c, r - 3.0, 0, TAU, 64, Color(C_GLOW, 0.95), 2.0)
+	# Heading mark at the top of the ring (forward).
+	var tip: = c + Vector2(0, - (r - 4.0))
+	draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-4.5, 8.0), tip + Vector2(4.5, 8.0)]), C_GLOW)
 	var font: = get_theme_default_font()
-	var fs: = 14 if r > 70.0 else 12
-	draw_string_outline(font, c + Vector2(-5, - r + 20), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(0, 0, 0, 0.9))
-	draw_string(font, c + Vector2(-5, - r + 20), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, C_GLOW)
+	var fs: = 13 if r > 70.0 else 11
+	for card in [["N", Vector2(0, -1)], ["E", Vector2(1, 0)], ["S", Vector2(0, 1)], ["W", Vector2(-1, 0)]]:
+		var d: = _rel_to_map(card[1])
+		if d.length_squared() < 0.0001:
+			continue
+		d = d.normalized()
+		var at: = c + d * (r - 16.0)
+		var col: = C_GLOW if card[0] == "N" else Color(C_GLOW, 0.7)
+		draw_string_outline(font, at + Vector2(-5, 5), card[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(0, 0, 0, 0.9))
+		draw_string(font, at + Vector2(-5, 5), card[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+
+
+# North-up rose with a heading needle, used on the rectangular desktop map.
+func _draw_heading_rose(box: Vector2) -> void:
+	var c: = Vector2(box.x - 22.0, 22.0)
+	var r: = 14.0
+	draw_circle(c, r + 1.0, Color(0.02, 0.05, 0.03, 0.7))
+	draw_arc(c, r, 0, TAU, 32, Color(C_GLOW, 0.9), 1.4)
+	var font: = get_theme_default_font()
+	draw_string_outline(font, c + Vector2(-5, - r + 2), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 3, Color(0, 0, 0, 0.9))
+	draw_string(font, c + Vector2(-5, - r + 2), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, C_GLOW)
+	var fwd: = Vector2(sin(player_yaw), cos(player_yaw))
+	draw_line(c - fwd * (r * 0.35), c + fwd * (r - 2.0), Color(0.95, 0.35, 0.28), 2.0)
+	draw_circle(c, 2.0, C_PLAYER)

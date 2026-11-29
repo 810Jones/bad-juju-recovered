@@ -86,6 +86,8 @@ Rollback: `git checkout pre-polyhaven-world` (tag on 47880bc, the commit before 
 - Menu zombies: background walkers now use the play models (`zombie_walker_gaunt` and `zombie_runner_lean`) instead of the old `zombie_romero` / `zombie_girl` pair. Menu mz_* clips are copied on if the built library doesn't have them. The two stay out of phase.
 - Title slot (`goal_detail` / watch `FIND YOUR FOOTING`): `Progression.headline` keeps the stage name until a mission is accepted, then shows `Missions.title` for that given job. Ungiven board jobs and village key hunts stay out of the slot.
 - Player opacity: the male Mixamo survivor had albedo alpha 0.8 and `TRANSPARENCY_ALPHA_DEPTH_PRE_PASS` on body/clothes/shoes. `MixamoCharacter._solidify_mesh` now forces those parts opaque (hair/lashes keep scissor).
+- Agent Jones / Alex: skipped. The assets folder has only the Mixamo packs, service_pistol, and Environment zips — no Alex FBX. Jones stays on the Ch01 survivor. No Mixamo search.
+- Minimap: time of day (`WatchHud._clock`) sits beside the map instead of over the disc (portrait: left of the map/gear so the title stays clear). The round watch map is heading-up with N/E/S/W on the rim; the desktop map gets a heading needle beside a north-up rose.
 ## Open items
 - **Swamp still needs a forest pass.** Brandon: "placement is bad it needs to appear like a forest not just leaves". There should be visible trunks at the near, mid and far bands, nothing dark in the lens mid-pan, and no bright grass band.
 - **Mixamo leftovers:** crouch, the old-man walk, rifle aim, and pickup are not in this character set, so those clips are still placeholders. Turn-in-place clips are packed but not driven, because facing snaps to the move direction. Low health has no clip.

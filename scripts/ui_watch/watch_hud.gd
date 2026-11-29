@@ -289,10 +289,7 @@ func _layout() -> void :
 	if mm:
 		place_name_under_map(sz)
 	if _clock:
-		_clock.offset_right = -128.0
-		_clock.offset_left = _clock.offset_right - 150.0
-		_clock.offset_top = 18.0
-		_clock.add_theme_font_size_override("font_size", 18 if _phone else 22)
+		_place_clock_near_map(sz, safe, portrait)
 	if portrait:
 		_weapon.visible = false
 	else:
@@ -356,6 +353,45 @@ func _update_text(delta: float) -> void :
 	_heal.text = "Heal %d" % int(_d.get("medicine", 0))
 	_heal.disabled = int(_d.get("medicine", 0)) <= 0
 	_party.text = _party_text()
+
+
+
+# Park the time of day just beside the minimap, never on the disc.
+# Portrait: left of the map (and the settings gear if it is there) so the
+# title that sits under the map is left alone. Landscape: left of the map,
+# top-aligned.
+func _place_clock_near_map(sz: Vector2, safe: Rect2, portrait: bool) -> void:
+	_clock.add_theme_font_size_override("font_size", 14 if _phone else 16)
+	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_clock.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_clock.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	var mm: Control = ui.minimap
+	var clock_w: = 148.0 if not _phone else 128.0
+	if mm == null or not mm.visible:
+		_clock.offset_right = - (sz.x - safe.end.x) - 16.0
+		_clock.offset_left = _clock.offset_right - clock_w
+		_clock.offset_top = safe.position.y + 8.0
+		return
+	var map_w: = maxf(mm.size.x, mm.custom_minimum_size.x)
+	var right: = - mm.offset_right
+	var top: = mm.offset_top
+	var gap: = 8.0
+	var from_right: = right + map_w + gap
+	var gear = ui.get("settings_btn")
+	if portrait and gear is Control and gear.visible:
+		var gw: = maxf(gear.size.x, gear.custom_minimum_size.x)
+		from_right = - gear.offset_right + gw + gap
+	_clock.offset_right = - from_right
+	_clock.offset_left = _clock.offset_right - clock_w
+	_clock.offset_top = top + (6.0 if not portrait else 4.0)
+	# If the clock would run into the left safe edge, drop it under the map
+	# on the right instead. The watch title is already pushed below the map
+	# in portrait, so keep the clock on the map's right half.
+	var left_px: = sz.x + _clock.offset_left
+	if left_px < safe.position.x + 8.0:
+		_clock.offset_right = mm.offset_right
+		_clock.offset_left = mm.offset_right - map_w
+		_clock.offset_top = top + map_w + 4.0
 
 
 func place_name_under_map(sz: Vector2) -> void:
