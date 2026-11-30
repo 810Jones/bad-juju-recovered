@@ -1,5 +1,6 @@
 class_name VoiceUI
 extends Control
+# Mic controls. Hidden on the menu so they do not cover the join list.
 
 
 
@@ -96,7 +97,11 @@ func _ready() -> void :
 
 func _process(delta: float) -> void :
 	var s: Node = voice.session if voice != null else null
-	visible = s != null and s.has_method("is_networked") and s.is_networked()
+	var parent_ui: Node = get_parent()
+	var on_menu: = parent_ui != null and str(parent_ui.get("current")) == "menu"
+	visible = s != null and s.has_method("is_networked") and s.is_networked() and not on_menu
+	if visible:
+		_fit_column()
 	if _badge != null and voice != null and voice.has_method("is_mic_live"):
 		_badge.visible = voice.is_mic_live()
 	if _note_timer > 0.0:
@@ -107,6 +112,21 @@ func _process(delta: float) -> void :
 	if visible and _people.visible and _refresh <= 0.0:
 		_refresh = 1.0
 		_rebuild_people()
+
+
+func _fit_column() -> void:
+	var sz: = get_viewport_rect().size
+	if sz.x >= 700.0:
+		return
+	for c in get_children():
+		if c is VBoxContainer:
+			var col: Control = c
+			col.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+			col.offset_left = 12.0
+			col.offset_right = -12.0
+			col.offset_bottom = -12.0
+			col.offset_top = -160.0
+			col.custom_minimum_size.x = 0.0
 
 
 func _cycle_mode() -> void :

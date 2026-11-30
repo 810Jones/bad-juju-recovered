@@ -20,6 +20,9 @@ body {
 
 #canvas {
 	display: block;
+	width: 100%;
+	height: 100%;
+	height: 100dvh;
 }
 
 #canvas:focus {
@@ -194,6 +197,23 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 const engine = new Engine(GODOT_CONFIG);
 
 (function () {
+	function bjFitCanvas() {
+		const canvas = document.getElementById('canvas');
+		if (!canvas) {
+			return;
+		}
+		const vv = window.visualViewport;
+		const w = vv ? vv.width : window.innerWidth;
+		const h = vv ? vv.height : window.innerHeight;
+		canvas.style.width = w + 'px';
+		canvas.style.height = h + 'px';
+	}
+	bjFitCanvas();
+	window.addEventListener('resize', bjFitCanvas);
+	window.addEventListener('orientationchange', bjFitCanvas);
+	if (window.visualViewport) {
+		window.visualViewport.addEventListener('resize', bjFitCanvas);
+	}
 	const statusOverlay = document.getElementById('status');
 	const statusProgress = document.getElementById('status-progress');
 	const statusNotice = document.getElementById('status-notice');
@@ -202,30 +222,61 @@ const engine = new Engine(GODOT_CONFIG);
 	// b2-menu-polish: same tips as the in-game loading screen (GameUI.LOADING_TIPS in scripts/ui.gd;
 	// tools/test_web_shell_loader.gd fails if the two lists drift apart).
 	const BJ_TIPS = ["Search homes for supplies. Stay inside the green line.", "Eat before dark. An empty stomach costs health.", "Red rings on the ground warn of a heavy swing. Step out of them.", "The radio offers paid jobs from day 3.", "Spitters attack from range. Close the distance or break line of sight.", "Every kill pays cash. Spend it on guns and ammo."];
-	// "Bad Juju" shows for a moment, then the walking zombie and tips take over.
-	const BJ_TITLE_MS = 1200;
+	// Locked order: Bad Juju 5s (load underneath), then the walker+tips loading screen, then the menu.
+	const BJ_TITLE_MS = 5000;
+	const BJ_ZOMBIE_MIN_MS = 1200;
 	let bjStarted = false;
 	let bjGameDrawn = false;
 	let bjDone = false;
+	let bjTitleAt = Date.now();
+	let bjBarShown = false;
+	let bjZombieAt = 0;
+	let bjPct = 0;
 	function bjHide() { if (!bjDone) { bjDone = true; setStatusMode('hidden'); } }
-	window.bjGameReady = function () { bjGameDrawn = true; if (bjStarted) { bjHide(); } };
+	function bjSetPct(p) {
+		p = Math.min(100, Math.max(bjPct, p));
+		bjPct = p;
+		if (bjFill) { bjFill.style.width = p + '%'; }
+	}
+	function bjShowBar() {
+		if (bjBarShown) { return; }
+		bjBarShown = true;
+		bjZombieAt = Date.now();
+		if (bjTitle) { bjTitle.classList.add('gone'); setTimeout(function () { if (bjTitle && bjTitle.parentNode) { bjTitle.remove(); } }, 350); }
+		if (bjLoad) { bjLoad.classList.add('on'); }
+		var z = document.getElementById('bj-zombie');
+		if (z) { z.style.display = ''; }
+		if (bjTip) { bjTip.style.display = ''; }
+	}
+	window.bjShowBar = bjShowBar;
+	window.bjSetProgress = function (frac) {
+		if (typeof frac === 'number') {
+			bjSetPct(40 + Math.floor(60 * Math.max(0, Math.min(1, frac))));
+		}
+	};
+	window.bjGameReady = function () {
+		bjGameDrawn = true;
+		var remain = Math.max(0, BJ_TITLE_MS - (Date.now() - bjTitleAt));
+		setTimeout(function () {
+			bjShowBar();
+			bjSetPct(100);
+			var hold = Math.max(0, BJ_ZOMBIE_MIN_MS - (Date.now() - bjZombieAt));
+			setTimeout(bjHide, hold);
+		}, remain);
+	};
 	const bjTitle = document.getElementById('bj-title');
 	const bjLoad = document.getElementById('bj-load');
-	setTimeout(function () {
-		if (bjTitle) { bjTitle.classList.add('gone'); setTimeout(function () { bjTitle.remove(); }, 350); }
-		bjLoad.classList.add('on');
-	}, BJ_TITLE_MS);
+	setTimeout(bjShowBar, BJ_TITLE_MS);
 	const bjFill = document.getElementById('bj-fill');
 	const bjTip = document.getElementById('bj-tip');
 	const bjSub = document.getElementById('bj-sub');
 	let bjTipIdx = Math.floor(Math.random() * BJ_TIPS.length);
-	function bjNextTip() { bjTip.textContent = BJ_TIPS[bjTipIdx % BJ_TIPS.length]; bjTipIdx++; }
+	function bjNextTip() { if (bjTip) { bjTip.textContent = BJ_TIPS[bjTipIdx % BJ_TIPS.length]; bjTipIdx++; } }
 	bjNextTip();
 	const bjTipTimer = setInterval(bjNextTip, 5000);
 	function bjProgress(cur, tot) {
 		if (cur > 0 && tot > 0) {
-			const pct = Math.min(100, Math.floor(100 * cur / tot));
-			bjFill.style.width = pct + '%';
+			bjSetPct(Math.floor(40 * cur / tot));
 		}
 	}
 	let statusMode = '';
@@ -319,11 +370,9 @@ const engine = new Engine(GODOT_CONFIG);
 				}
 			},
 		}).then(() => {
-			// Keep the zombie up until the game draws its own loading zombie (main.gd calls bjGameReady),
-			// so the engine boot splash never shows on its own. Fallback in case the call never arrives.
-			bjFill.style.width = '100%';
+			// Pck and engine boot are done. Godot keeps filling the same bar, then calls bjGameReady at the menu.
 			bjStarted = true;
-			if (bjGameDrawn) { bjHide(); }
+			if (bjGameDrawn) { window.bjGameReady(); }
 			setTimeout(bjHide, 30000);
 		}, displayFailureNotice);
 	}

@@ -20,10 +20,13 @@ const RIPPLE_SIZE: = 2.6
 const SUN_DAY: = 0.9
 const SUN_NIGHT: = 0.2
 const FOG_SKY: = 0.35
+const PANO_FOG_SKY: = 0.5
 
 var world: Node
 var game: Node
 var sky_mat: ShaderMaterial
+# Poly Haven panorama sky (when the EXR is present); dimmed by the weather tint and night.
+var pano_mat: PanoramaSkyMaterial
 var night: = 0.0
 var splash: CPUParticles3D
 var ripples: Array[MeshInstance3D] = []
@@ -62,6 +65,20 @@ func _build_sky() -> void :
 	var env: Environment = game.get("env")
 	if env == null:
 		return
+	var pano: = EnvPolyhaven.sky_texture()
+	if pano:
+		pano_mat = PanoramaSkyMaterial.new()
+		pano_mat.panorama = pano
+		pano_mat.filter = true
+		var psky: = Sky.new()
+		psky.sky_material = pano_mat
+		psky.radiance_size = Sky.RADIANCE_SIZE_32
+		psky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+		env.sky = psky
+		env.background_mode = Environment.BG_SKY
+		env.fog_sky_affect = PANO_FOG_SKY
+		_sync_sky(env)
+		return
 	sky_mat = ShaderMaterial.new()
 	sky_mat.shader = SKY_SHADER
 	var tex: = EnvAssets.texture("sky_clouds")
@@ -78,6 +95,12 @@ func _build_sky() -> void :
 
 
 func _sync_sky(env: Environment) -> void :
+	if pano_mat:
+		# Follow the weather sky colour's brightness, and drop hard at night so the mood stays dark.
+		var c: Color = env.background_color
+		var lum: = c.r * 0.299 + c.g * 0.587 + c.b * 0.114
+		pano_mat.energy_multiplier = clampf(lum / 0.55, 0.04, 1.4) * lerpf(1.0, 0.18, night)
+		return
 	if sky_mat == null:
 		return
 	sky_mat.set_shader_parameter("tint", env.background_color)

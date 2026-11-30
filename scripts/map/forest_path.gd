@@ -8,7 +8,7 @@ extends RefCounted
 const WIDTH: = 1.8
 const Y: = 0.04
 const STEP: = 1.0
-const EDGE_DARK: = 0.72
+const EDGE_DARK: = 0.34
 const _ZONES: = preload("res://scripts/map/zones_v1.gd")
 
 
@@ -39,7 +39,9 @@ static func ensure_play(game: Node) -> Node3D:
 			if pts.is_empty() or pts[pts.size() - 1].distance_to(q) > 0.3:
 				pts.append(Vector3(q.x, 0.0, q.z))
 	_camp_dressing(w)
-	return build(w, "ForestPath", pts)
+	# The visible dirt/rocky trail strip is gone (the black slab by the fire pit).
+	# Callers still get a ForestPath node so later lookups stay valid.
+	return _empty(w, "ForestPath", pts)
 
 
 
@@ -106,7 +108,7 @@ static func ensure_menu(game: Node) -> Node3D:
 	var eye: Vector3 = game.get("menu_eye")
 	var fwd: Vector3 = game.get("menu_fwd")
 	var right: Vector3 = game.get("menu_right")
-	var start: = Vector3(eye.x, 0.0, eye.z) - fwd * 3.0
+	var start: = Vector3(eye.x, 0.0, eye.z) + fwd * 14.0
 	var end: = Vector3(Omj.MENU_CAMP.x, 0.0, Omj.MENU_CAMP.z)
 	var length: = start.distance_to(end)
 	var pts: = PackedVector3Array()
@@ -116,25 +118,22 @@ static func ensure_menu(game: Node) -> Node3D:
 
 		var wob: = sin(t * PI * 2.0) * 0.6 * (1.0 - t)
 		pts.append(start.lerp(end, t) + right * wob)
-	return build(w, "ForestPathMenu", pts)
+	return _empty(w, "ForestPathMenu", pts)
 
+
+
+# Named node only: no ribbon mesh. Path points stay on the node if something later needs them.
+static func _empty(parent: Node3D, node_name: String, pts: PackedVector3Array) -> Node3D:
+	var n: = Node3D.new()
+	n.name = node_name
+	n.set_meta("points", pts.size())
+	n.set_meta("path", pts)
+	parent.add_child(n)
+	return n
 
 
 static func build(parent: Node3D, node_name: String, pts: PackedVector3Array) -> Node3D:
-	var line: = _smooth(_resample(pts, STEP))
-	var mi: = MeshInstance3D.new()
-	mi.name = node_name
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	if line.size() >= 2:
-		mi.mesh = _ribbon(line)
-		var m: StandardMaterial3D = Cc0Surfaces.copy("dirt")
-		m.vertex_color_use_as_albedo = true
-		m.uv1_scale = Vector3.ONE / 2.2
-		m.roughness = 1.0
-		mi.material_override = m
-	mi.set_meta("points", line.size())
-	parent.add_child(mi)
-	return mi
+	return _empty(parent, node_name, pts)
 
 
 static func _resample(pts: PackedVector3Array, step: float) -> PackedVector3Array:
@@ -192,7 +191,7 @@ static func _ribbon(line: PackedVector3Array) -> ArrayMesh:
 		mids.append(c)
 		rights.append(c + side * half)
 	var edge: = Color(EDGE_DARK, EDGE_DARK * 0.96, EDGE_DARK * 0.9)
-	var mid: = Color(1, 1, 1)
+	var mid: = Color(0.42, 0.36, 0.3)
 	for i in line.size() - 1:
 		for strip in [[lefts, mids, edge, mid], [mids, rights, mid, edge]]:
 			var p0: Vector3 = strip[0][i]

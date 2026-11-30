@@ -1,5 +1,6 @@
 class_name ShopUI
 extends Control
+# Gun store panel. fit_safe keeps it inside the phone's safe area.
 
 
 
@@ -227,6 +228,22 @@ func _select_item(id: String) -> void :
 	selected = id
 	item_selected.emit(id)
 	refresh()
+
+
+func fit_safe(sz: Vector2, safe: Rect2) -> void:
+	if panel == null:
+		return
+	var left: = maxf(12.0, safe.position.x + 8.0)
+	var top: = maxf(12.0, safe.position.y + 8.0)
+	var bottom: = maxf(12.0, sz.y - safe.end.y + 8.0)
+	var right: = maxf(12.0, sz.x - safe.end.x + 8.0)
+	panel.offset_left = left
+	panel.offset_top = top
+	panel.offset_bottom = -bottom
+	panel.offset_right = left + minf(600.0, maxf(240.0, sz.x - left - right))
+	if prompt:
+		prompt.offset_bottom = -maxf(72.0, bottom + 48.0)
+		prompt.offset_top = prompt.offset_bottom
 
 
 func _build_prompt() -> void :

@@ -47,6 +47,12 @@ const STARVE_HP_PER_SECOND: = 0.2
 
 var profile: = Profile.new()
 var world: World
+# Town geometry, the player body, and defenses stay unbuilt until a run starts so the menu can show first.
+var _campaign_ready: = false
+var _campaign_building: = false
+# Loads, the town build, and the shader warm-up. Gameplay waits on this.
+var _town_ready: = false
+var _town_running: = false
 var loot: LootFlow
 var hiders: HidingZombies
 var cycle: DayNightCycle
@@ -209,7 +215,7 @@ const MENU_CAM_BACK: = 2.35
 
 
 const MENU_FOREST_EYE_H: = 1.45
-const MENU_FOREST_DISTS: = [18.0, 22.0, 15.0, 26.0]
+const MENU_FOREST_DISTS: = [26.0, 22.0, 18.0]
 const MENU_FOREST_LANE: = 1.7
 const MENU_FOREST_RUN_FROM: = 9.0
 const MENU_FOREST_STAND: = 2.9
@@ -294,6 +300,7 @@ var debug_radio_spot: = -1
 var debug_at_mission: = false
 var debug_at_bag: = false
 var respawn_grace: = 0.0
+var _ai_frame: = 0
 
 
 func _ready() -> void :
@@ -310,6 +317,7 @@ func _ready() -> void :
 	if debug_bot_days > 0 and auto == "":
 		auto = "play"
 	profile.load_profile()
+	preload("res://scripts/settings_file.gd").load_into(profile.settings)
 	if debug_cash >= 0:
 		profile.coins = debug_cash
 	if debug_spent >= 0:
@@ -328,13 +336,8 @@ func _ready() -> void :
 	ui = GameUI.new()
 	add_child(ui)
 	_connect_ui()
-	if coop_ws_url == "" and OS.has_feature("web"):
-		var page_ws: = ""
-		if ui.has_method("_page_ws_url"):
-			page_ws = str(ui._page_ws_url())
-		if page_ws != "":
-			coop_ws_url = page_ws
-	ui.set_join_endpoint(coop_ws_url, "")
+	# The demo site only serves the web build. Quick join uses the relay named in CoopSession.
+	ui.set_join_endpoint(coop_ws_url if coop_ws_url != "" else CoopSession.LIVE_WSS_URL, "")
 	coop = CoopSession.new()
 	add_child(coop)
 	coop.pack_state = Callable(self, "_coop_pack_state")
@@ -375,63 +378,20 @@ func _ready() -> void :
 
 	coop.scope_changed.connect( func(id, home): if coop_avatars.has(id) and is_instance_valid(coop_avatars[id]): coop_avatars[id].visible = home)
 	coop.friends_view_received.connect(_on_friends_view_received)
-	_show_loading()
+	# One boot sequence: Bad Juju holds while the forest loads, then one bar, then the menu.
+	# On web the HTML shell owns the title clock; do not hand off on the first frame.
+	_boot_started_msec = Time.get_ticks_msec()
+	if ui:
+		ui.show_boot_title()
 
-	if OS.has_feature("web"):
-		RenderingServer.frame_post_draw.connect(_web_loader_handoff, CONNECT_ONE_SHOT)
 	if debug_tour != "" and DisplayServer.get_name() != "headless":
 		await get_tree().process_frame
 		await _take_shot("%s/%s-loading.png" % [shot_out, debug_tour], false)
 
 
-	for path in GameAudio.paths():
-		ResourceLoader.load_threaded_request(path)
-
-	seed(1337)
+	# Forest menu only. The town build waits until Campaign, continue, or a co-op match.
 	world = World.new()
 	add_child(world)
-	await world.build_async( func(step, frac): ui.set_loading(step, frac))
-	ContainerPlacer.place(world)
-	env_world = EnvWorld.new()
-	add_child(env_world)
-	env_world.setup(self)
-	await get_tree().physics_frame
-	preload("res://scripts/env/td3_dressing.gd").build(world, preload("res://scripts/map/zones_v1.gd").low_quality())
-	defenses = FieldDefenses.new()
-	defenses.game = self
-	add_child(defenses)
-	cover_field = DeployableCover.new()
-	cover_field.game = self
-	add_child(cover_field)
-
-	machine = RadMachine.new()
-	add_child(machine)
-	machine.position = world.get_spawn_point() + MACHINE_AT_BASE
-	machine.setup(self)
-	workbench = WorkbenchStation.new()
-	add_child(workbench)
-	workbench.setup(self)
-	KeyProps.dress(env_world)
-	if debug_bot_days > 0 or debug_tour != "":
-		seed(debug_seed)
-	else:
-		randomize()
-
-	cycle = DayNightCycle.new()
-	cycle.lights = WeatherFx.LIGHTS
-	cycle.nightfall.connect(_on_nightfall)
-	cycle.dawn.connect(_on_dawn)
-	add_child(cycle)
-	spawner = NightSpawner.new()
-	spawner.pacing_event.connect(_on_loop_pacing)
-	add_child(spawner)
-	player = Player.new()
-	add_child(player)
-	player.setup()
-	player.apply_look(profile.look)
-	await get_tree().process_frame
-	world.radiation_entered.connect( func(b): if b == player: player.in_radiation = true)
-	world.radiation_exited.connect( func(b): if b == player: player.in_radiation = false)
 	get_viewport().size_changed.connect(_on_resize)
 	_apply_settings()
 	services = Services.new()
@@ -443,8 +403,6 @@ func _ready() -> void :
 	audio = GameAudio.new()
 	add_child(audio)
 	ui.audio = audio
-	audio.setup_v102(self)
-	await get_tree().process_frame
 	shop_ui = ShopUI.new()
 	ui.root.add_child(shop_ui)
 	shop_ui.setup(ui)
@@ -465,31 +423,15 @@ func _ready() -> void :
 	shop_ui.job_answered.connect(_on_owner_job)
 	shop_ui.item_selected.connect( func(id): if shop_interior: shop_interior.show_item(id))
 	ui.throw_pressed.connect(_throw)
-	for f in world.fires:
-		audio.add_fire(f.light.position, -2.0 if f.size > 1 else -8.0)
-	weather.build_embers(world.fires[0].light.position + Vector3(0, -0.9, 0))
+	weather.build_embers(Vector3(0, -80, 0))
 	embers = weather.embers
-	_frame_camera("menu")
-	var menu_env: Environment = env.duplicate()
-	menu_env.fog_enabled = true
-
-
-	_menu_spawn()
-	var warm_t: = Time.get_ticks_msec()
-	var warm_view: = Transform3D(Basis.looking_at(cam_target - cam_pos), cam_pos)
-
-
-
-	if OS.has_feature("web") or dev_args().has("--quick-warm"):
-		await world.warm_pipelines(warm_view, camera.fov, get_viewport(), menu_env, World.WARM_MENU_FAR, true, World.WARM_MENU_BUDGET_MSEC)
-	else:
-		await world.warm_pipelines(warm_view, camera.fov, get_viewport(), menu_env)
-	print("load: shader warm-up %d ms, ready at %d ms" % [Time.get_ticks_msec() - warm_t, Time.get_ticks_msec()])
-	_hide_loading()
+	# Forest loads under the Bad Juju title. The bar appears after the 5s hold.
+	if ui:
+		ui.show_boot_title()
+	await _prepare_town()
+	await _finish_boot_overlay()
 	_on_resize()
 	_enter_menu()
-	if OS.has_feature("web"):
-		world.warm_pipelines_deferred(warm_view, camera.fov, get_viewport(), menu_env)
 	camera.position = cam_pos
 	cam_look = cam_target
 	camera.look_at(cam_look)
@@ -578,6 +520,215 @@ func _ready() -> void :
 
 
 
+# True when this launch never sits on the menu: dedicated server, host, debug play, or a crashed run.
+func _boot_needs_campaign() -> bool:
+	if auto != "" or coop_cmd == "server" or coop_cmd == "host":
+		return true
+	if debug_tour != "" or debug_bot_days > 0 or debug_shop or debug_warehouse or debug_site_tour != "":
+		return true
+	if auto == "" and _has_save() and resumes_on_launch(Profile.read_with_backup(run_path)):
+		return true
+	return false
+
+
+# Town, player, defenses, and the shader warm-up. Safe to call more than once; the menu calls this on start.
+func _ensure_campaign() -> void :
+	if _campaign_ready:
+		return
+	if _campaign_building:
+		while _campaign_building:
+			await get_tree().process_frame
+		return
+	_campaign_building = true
+	seed(1337)
+	world.forest_only = true
+	world.swamp_open = false
+	world.set_meta("forest_only", true)
+	await world.build_async( func(_step, frac):
+		if ui:
+			ui.set_loading("", 0.35 + frac * 0.45)
+		_boot_set_progress(0.35 + frac * 0.45)
+	)
+	if not world.forest_only:
+		ContainerPlacer.place(world)
+	env_world = EnvWorld.new()
+	add_child(env_world)
+	env_world.setup(self)
+	await get_tree().physics_frame
+	preload("res://scripts/env/td3_dressing.gd").build(world, preload("res://scripts/map/zones_v1.gd").low_quality())
+	defenses = FieldDefenses.new()
+	defenses.game = self
+	add_child(defenses)
+	cover_field = DeployableCover.new()
+	cover_field.game = self
+	add_child(cover_field)
+	# The generator and the workbench are not in the world. The forest camp is a fire pit.
+	machine = null
+	workbench = null
+	KeyProps.dress(env_world)
+	if debug_bot_days > 0 or debug_tour != "":
+		seed(debug_seed)
+	else:
+		randomize()
+	cycle = DayNightCycle.new()
+	cycle.lights = WeatherFx.LIGHTS
+	cycle.nightfall.connect(_on_nightfall)
+	cycle.dawn.connect(_on_dawn)
+	add_child(cycle)
+	if mode == "menu":
+		cycle.running = false
+	spawner = NightSpawner.new()
+	spawner.pacing_event.connect(_on_loop_pacing)
+	add_child(spawner)
+	player = Player.new()
+	add_child(player)
+	player.setup()
+	player.add_to_group("player")
+	player.apply_look(profile.look)
+	if mode == "menu":
+		player.visible = false
+	await get_tree().process_frame
+	world.radiation_entered.connect( func(b): if b == player: player.in_radiation = true)
+	world.radiation_exited.connect( func(b): if b == player: player.in_radiation = false)
+	audio.setup_v102(self)
+	if world.fires.size() > 0:
+		for f in world.fires:
+			audio.add_fire(f.light.position, -2.0 if f.size > 1 else -8.0)
+		embers.position = world.fires[0].light.position + Vector3(0, -0.9, 0)
+	_campaign_ready = true
+	_campaign_building = false
+
+
+# Threaded town files, then the build, then a full shader warm-up. The loading screen hides after this.
+func _prepare_town() -> void:
+	if _town_ready:
+		return
+	if _town_running:
+		while not _town_ready:
+			await get_tree().process_frame
+		return
+	_town_running = true
+	await get_tree().process_frame
+	if ui:
+		ui.set_loading("", 0.02)
+	_boot_set_progress(0.02)
+	var paths: PackedStringArray = _town_paths()
+	for path in paths:
+		ResourceLoader.load_threaded_request(path)
+	var total: = maxi(paths.size(), 1)
+	var done: = 0
+	while done < paths.size():
+		done = 0
+		var i: = 0
+		for path in paths:
+			var st: = ResourceLoader.load_threaded_get_status(path)
+			if st != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				done += 1
+			i += 1
+			if i % 40 == 0:
+				await get_tree().process_frame
+		if ui:
+			ui.set_loading("", 0.02 + 0.3 * float(done) / float(total))
+		await get_tree().process_frame
+	if not _campaign_ready:
+		await _ensure_campaign()
+	# Proof boots skip the menu zombies so the play shot is not stuck spawning them.
+	if OS.get_environment("BJ_PROOF") != "1" or OS.get_environment("BJ_MENU_SHOT") == "1":
+		_menu_spawn()
+	if ui:
+		ui.set_loading("", 0.86)
+	await _warm_menu_pipelines()
+	# Compile the play-camera forest now so Campaign does not need a second loading screen.
+	await _warm_play_forest()
+	_town_ready = true
+	_town_running = false
+	if ui:
+		ui.set_loading("", 1.0)
+
+
+func _town_paths() -> PackedStringArray:
+	var out: = PackedStringArray()
+	# Forest boot only. Town, village, swamp, and CC0 building packs stay on disk.
+	for root in ["res://assets/env/polyhaven", "res://assets/chars"]:
+		_collect_res(root, out)
+	for extra in [
+		"res://assets/anim/player.res",
+		"res://assets/anim/zombie.res",
+		"res://assets/anim/boss.res",
+		"res://assets/ui/splash.png",
+	]:
+		if ResourceLoader.exists(extra):
+			out.append(extra)
+	for path in GameAudio.paths():
+		if ResourceLoader.exists(path):
+			out.append(path)
+	return out
+
+
+func _collect_res(dir: String, out: PackedStringArray) -> void:
+	var da: = DirAccess.open(dir)
+	if da == null:
+		return
+	da.list_dir_begin()
+	var name: = da.get_next()
+	while name != "":
+		if not name.begins_with("."):
+			var path: = dir.path_join(name)
+			if da.current_is_dir():
+				_collect_res(path, out)
+			else:
+				var ext: = name.get_extension().to_lower()
+				if ext in ["glb", "gltf", "png", "jpg", "jpeg", "ogg", "wav", "res", "tres", "tscn", "hdr", "webp"]:
+					out.append(path)
+		name = da.get_next()
+	da.list_dir_end()
+
+
+# Play-camera forest pipelines, spread over frames. Safe to call more than once.
+func _warm_play_forest() -> void:
+	if bool(get_meta("play_forest_warmed", false)):
+		return
+	if world == null or camera == null or env == null or player == null:
+		return
+	set_meta("play_forest_warmed", true)
+	var p: Vector3 = player.position
+	_frame_camera("play")
+	var eye: Vector3 = cam_pos
+	var look: Vector3 = cam_target
+	if eye.distance_squared_to(look) < 0.0001:
+		eye = p + Vector3(6.0, 4.5, 7.0)
+		look = p + Vector3(0, 1.4, 0)
+	var t0: = Time.get_ticks_msec()
+	var dir: Vector3 = look - eye
+	var play_view: = Transform3D(Basis.looking_at(dir), eye)
+	# Nearby play orbit first, then a wider view so mid/far tree LODs compile too.
+	await world.warm_pipelines(play_view, camera.fov, get_viewport(), env, 160.0, true, 8)
+	var wide_eye: = p + Vector3(24, 26, 34)
+	var wide_look: = p + Vector3(-45, 2, -30)
+	var wide_view: = Transform3D(Basis.looking_at(wide_look - wide_eye), wide_eye)
+	await world.warm_pipelines(wide_view, camera.fov, get_viewport(), env, 220.0, true, 8)
+	print("load: play forest warm-up %d ms" % (Time.get_ticks_msec() - t0))
+
+
+# Full pipeline warm-up. Runs on the menu and always finishes; gameplay waits for it.
+func _warm_menu_pipelines() -> void:
+	if OS.get_environment("BJ_PROOF") == "1":
+		return
+	if world == null or camera == null or env == null:
+		return
+	var warm_from: Vector3 = menu_eye if menu_view_ready else camera.global_position
+	var warm_to: Vector3 = menu_look if menu_view_ready else cam_target
+	var dir: Vector3 = warm_to - warm_from
+	if dir.length_squared() < 0.0001:
+		dir = - camera.global_basis.z
+	var warm_view: = Transform3D(Basis.looking_at(dir), warm_from)
+	var menu_env: Environment = env.duplicate()
+	menu_env.fog_enabled = true
+	var warm_t: = Time.get_ticks_msec()
+	await world.warm_pipelines(warm_view, camera.fov, get_viewport(), menu_env, World.WARM_MENU_FAR, false, 12)
+	print("load: shader warm-up %d ms, ready at %d ms" % [Time.get_ticks_msec() - warm_t, Time.get_ticks_msec()])
+
+
 func _debug_site_tour(sites: PackedStringArray) -> void :
 	Expansions.reset(Expansions.ORDER.duplicate())
 	var env: Dictionary = EnvMissions._env(run)
@@ -644,12 +795,23 @@ func _place_loading_bar() -> void :
 
 
 func _hide_loading() -> void :
-	loading_zombie.queue_free()
-	loading_zombie = null
+	if loading_zombie:
+		loading_zombie.queue_free()
+		loading_zombie = null
+	if ui:
+		ui.hide_boot()
 	env.fog_enabled = true
 	camera.far = 3000
-	if shot_path != "":
-		get_tree().create_timer(shot_after, true).timeout.connect( func(): _take_shot(shot_path, true))
+	if shot_path != "" and OS.get_environment("BJ_FOREST_FRAME") == "" and OS.get_environment("BJ_WAKE_SHOT") == "" and OS.get_environment("BJ_LB_SAMPLE") == "" and OS.get_environment("BJ_CHAR_SHOT") == "":
+		get_tree().create_timer(shot_after, true).timeout.connect( func():
+			if OS.get_environment("BJ_CREDITS_SHOT") == "1" and ui:
+				ui.open_settings("menu")
+				if ui.settings_show_tab.is_valid():
+					ui.settings_show_tab.call("Credits")
+				get_tree().create_timer(0.4, true).timeout.connect( func(): _take_shot(shot_path, true))
+			else:
+				_take_shot(shot_path, true)
+		)
 	if menu_shots_dir != "":
 		_menu_shot_reel()
 
@@ -683,57 +845,46 @@ func _menu_shot_reel() -> void :
 const MENU_LOAD_SECONDS: = 0.8
 const MENU_LOAD_STEPS: = 6
 
+var _boot_started_msec: = 0
+
 
 func _start_from_menu() -> void :
 	if create_in_run:
 		_finish_create_in_run()
 		return
-	await _via_loading("Heading out", _on_start)
-
-
+	await _go_play(_on_start)
 
 
 func _start_from_difficulty() -> void :
-	if mode == "loading" or loading_zombie != null:
+	if mode == "loading":
 		return
-	if ui:
-		ui.set_loading("Heading out", 0.0)
-	await _via_loading("Heading out", _on_start)
+	await _go_play(_on_start)
 
 
 func _load_game_from_menu() -> void :
-	await _via_loading("Loading your run", _on_load_game)
+	await _go_play(_on_load_game)
 
 
 func _via_loading(step: String, then: Callable) -> void :
-	if mode == "loading" or loading_zombie != null:
-		return
-	mode = "loading"
-	_show_loading()
-	for i in MENU_LOAD_STEPS:
-		ui.set_loading(step, 0.6 * i / float(MENU_LOAD_STEPS - 1))
-		_place_loading_bar()
-		await get_tree().create_timer(MENU_LOAD_SECONDS / MENU_LOAD_STEPS).timeout
-
-	if loading_zombie:
-		loading_zombie.queue_free()
-		loading_zombie = null
-	env.fog_enabled = true
-	camera.far = 3000
+	# Kept for any leftover callers. Campaign start uses _go_play, with no second loading screen.
+	await _go_play(then)
 
 
-
-	ui.hold_loading(true)
+func _go_play(then: Callable) -> void :
+	if not _town_ready:
+		if ui:
+			ui.show_boot_bar()
+		await _prepare_town()
+		if ui:
+			ui.hide_boot()
 	then.call()
 	if mode == "play" and not run.is_empty():
-		mode = "intro"
-		await _settle_after_load()
-		if mode == "intro":
-			mode = "play"
-	ui.hold_loading(false)
-	if mode == "play" and not _maybe_wake_intro():
-		ui.show_screen("play")
-		_update_hud()
+		# Play-forest warm already ran during the boot title+bar. If a short
+		# hitch remains, wait without putting a full loading screen back up.
+		await _warm_play_forest()
+		if not _maybe_wake_intro():
+			ui.show_screen("play")
+			_update_hud()
 
 
 const SETTLE_MIN_MS: = 700
@@ -776,6 +927,8 @@ func _maybe_wake_intro() -> bool:
 	mode = "intro"
 	move_target = null
 	ui.show_screen("intro")
+	if OS.get_environment("BJ_WAKE_SHOT") == "1" and shot_path != "":
+		get_tree().create_timer(2.6).timeout.connect(func(): _take_shot(shot_path, true))
 	var wi: = WakeIntro.new()
 	wi.main = self
 	wi.finished.connect(_end_wake_intro)
@@ -805,10 +958,51 @@ func _start_omj_intro(resumed: bool) -> void :
 
 
 
+func _find_skeleton(n: Node) -> Skeleton3D:
+	if n is Skeleton3D:
+		return n
+	for c in n.get_children():
+		var found := _find_skeleton(c)
+		if found:
+			return found
+	return null
+
+
 func _on_watch_given() -> void :
+	_attach_wrist_watch()
 	ui.show_screen("play")
 	_update_hud()
 	_save_run()
+
+
+func _attach_wrist_watch() -> void :
+	if player == null:
+		return
+	var sk := _find_skeleton(player)
+	if sk == null or sk.get_node_or_null("WristWatch") != null:
+		return
+	var bone := "RightHand"
+	if sk.find_bone(bone) < 0:
+		for candidate in ["mixamorig:RightHand", "mixamorig_RightHand"]:
+			if sk.find_bone(candidate) >= 0:
+				bone = candidate
+				break
+	var att := BoneAttachment3D.new()
+	att.name = "WristWatch"
+	att.bone_name = bone
+	sk.add_child(att)
+	var watch := Node3D.new()
+	var case_mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.02
+	cm.bottom_radius = 0.021
+	cm.height = 0.01
+	case_mi.mesh = cm
+	case_mi.rotation_degrees = Vector3(90, 0, 0)
+	watch.add_child(case_mi)
+	watch.position = Vector3(0.0, 0.06, 0.02)
+	watch.scale = Vector3(0.55, 0.55, 0.55)
+	att.add_child(watch)
 
 
 
@@ -832,11 +1026,42 @@ func _end_omj_intro() -> void :
 	ui.show_screen("play")
 	_frame_camera("play")
 	_update_hud()
+	# Later forest beats start only after the eyes-open wake and the Q&A.
+	ForestStory.begin_after_opening(self)
+
+
+const BOOT_TITLE_MS: = 5000
+const BOOT_BAR_FLASH_MS: = 1200
 
 
 func _web_loader_handoff() -> void :
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("if (window.bjGameReady) { window.bjGameReady(); }", true)
+
+
+func _boot_set_progress(frac: float) -> void :
+	if ui:
+		ui.set_loading("", frac)
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("if (window.bjSetProgress) { window.bjSetProgress(%s); }" % snapped(frac, 0.01), true)
+
+
+func _finish_boot_overlay() -> void :
+	if OS.has_feature("web"):
+		_boot_set_progress(1.0)
+		_web_loader_handoff()
+		if ui:
+			ui.hide_boot()
+		return
+	var held: = Time.get_ticks_msec() - _boot_started_msec
+	if held < BOOT_TITLE_MS:
+		await get_tree().create_timer(float(BOOT_TITLE_MS - held) / 1000.0).timeout
+	if ui:
+		ui.show_boot_bar()
+		ui.set_loading("", 1.0)
+	await get_tree().create_timer(float(BOOT_BAR_FLASH_MS) / 1000.0).timeout
+	if ui:
+		ui.hide_boot()
 
 
 func _update_loading(delta: float) -> void :
@@ -1158,7 +1383,11 @@ func _melee_dmg() -> int:
 
 
 func _frame_camera(which: String) -> void :
-	var p: = player.position
+	if which != "menu" and world and bool(world.get_meta("menu_logs_hidden", false)):
+		for n in world.find_children("LogSeat*", "MeshInstance3D", true, false):
+			(n as MeshInstance3D).visible = true
+		world.set_meta("menu_logs_hidden", false)
+	var p: = player.position if player else Vector3.ZERO
 	if which == "menu" and menu_forest and _menu_forest_view():
 		var drift_f: = Vector3(0, sin(elapsed * 0.09) * 0.03, 0) + menu_right * cos(elapsed * 0.11) * 0.05
 		drift_f -= menu_fwd * 0.06 * menu_cam_kick * menu_cam_kick
@@ -1192,18 +1421,27 @@ func _frame_camera(which: String) -> void :
 		cam_pos = pose[0]
 		cam_target = pose[1]
 	else:
-		cam_pos = p + Platform.orbit_offset(cam_offset, cam_yaw, cam_pitch)
-		var look: = Vector3(2, 0, -0.5)
-		var vs: = get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1280, 720)
-		if vs.y > vs.x:
+		# Forest story cutscene writes forest_cam as [eye, look] and owns the camera.
+		if has_meta("forest_cam"):
+			var story_pose: Array = get_meta("forest_cam")
+			cam_pos = story_pose[0]
+			cam_target = story_pose[1]
+		else:
+			cam_pos = p + Platform.orbit_offset(cam_offset, cam_yaw, cam_pitch)
+			var look: = Vector3(2, 0, -0.5)
+			var vs: = get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1280, 720)
+			if vs.y > vs.x:
 
-			look = Vector3(0.35, 0, -0.1)
-		cam_target = p + Platform.orbit_offset(look, cam_yaw, cam_pitch)
-		if play_cam_kick > 0.0 and not ui.reduced_flash:
-			var k: = play_cam_kick * play_cam_kick * 0.12
-			var jolt: = Vector3(sin(elapsed * 91.0), cos(elapsed * 77.0), sin(elapsed * 63.0)) * k
-			cam_pos += jolt
-			cam_target += jolt * 0.5
+				look = Vector3(0.35, 0, -0.1)
+			cam_target = p + Platform.orbit_offset(look, cam_yaw, cam_pitch)
+			# Follow eye: orbit behind the back, then shorten for trees/solids.
+			# The arm keeps a minimum length so it cannot collapse into the body.
+			cam_pos = _camera_clear(p + Vector3(0, EnvCamClamp.PIVOT_HEIGHT, 0), cam_pos)
+			if play_cam_kick > 0.0 and not ui.reduced_flash:
+				var k: = play_cam_kick * play_cam_kick * 0.12
+				var jolt: = Vector3(sin(elapsed * 91.0), cos(elapsed * 77.0), sin(elapsed * 63.0)) * k
+				cam_pos += jolt
+				cam_target += jolt * 0.5
 
 
 
@@ -1245,9 +1483,9 @@ func _update_hud() -> void :
 	WornVisuals.refresh(player)
 	ui.update_hud({
 		"title": Season.title(run.day, cycle.phase), 
-		"stage": Progression.stage(run.day), 
-		"hint": SurvivalGuide.hint(run, profile.tutorial_done, cycle.phase), 
-		"radio_found": run.get("radio_found", false), "jobs_open": Missions.available(run.day), 
+		"stage": Progression.headline(run), 
+		"hint": _forest_or_guide_hint(), 
+		"radio_found": run.get("radio_found", false) and not world.forest_only, "jobs_open": Missions.available(run.day), 
 		"clock": "%d:%02d to %s" % [int(cycle.length() - cycle.t) / 60, int(cycle.length() - cycle.t) % 60, "dawn" if cycle.phase == "night" else "night"], 
 		"hp": run.hp, "max_hp": _max_hp(), "hunger": run.hunger, "money": profile.coins, 
 		"day": run.day, "clip": _clip(), "reserve": _reserve(), "reloading_flag": 1 if run.reloading > 0 else 0, 
@@ -1363,11 +1601,40 @@ func _run_sweep(delta: float) -> void :
 	_take_shot("%s/look-%s-%d.png" % [shot_out, s[0], s[1]], sweep.is_empty())
 
 
+func _woods_spawn() -> Vector3:
+	return Omj.MENU_CAMP
+
+
+func _in_forest(p: Vector3) -> bool:
+	return Expansions.REGIONS["forest"].has_point(Vector2(p.x, p.z))
+
+
+func _saved_school_passed() -> bool:
+	if not FileAccess.file_exists(run_path) and not FileAccess.file_exists(run_path + ".bak"):
+		return false
+	var d: Variant = Profile.read_with_backup(run_path)
+	if typeof(d) != TYPE_DICTIONARY:
+		return false
+	var saved: Variant = d.get("run", {})
+	if typeof(saved) != TYPE_DICTIONARY:
+		return false
+	return bool(saved.get("school_passed", false))
+
+
+func on_school_passed() -> void:
+	if run.is_empty() or bool(run.get("school_passed", false)):
+		return
+	run["school_passed"] = true
+	_save_run()
+
+
 func _on_start() -> void :
 	player.apply_look(profile.look)
 	_new_run()
-	player.position = EnvExtras.COT_SPAWN if env_world else world.get_spawn_point()
-
+	player.position = _woods_spawn()
+	player.position.y = 0.0
+	if StoryState.has_watch(run):
+		_attach_wrist_watch()
 	player.rotation = Vector3(0, - PI / 4, 0)
 	cycle.start_day()
 
@@ -1396,7 +1663,8 @@ func _enter_play() -> void :
 	RadMachine.ensure(run)
 	if env_world:
 		env_world.on_run_ready()
-	machine._rebuild_bolt_ons()
+	if machine:
+		machine._rebuild_bolt_ons()
 	_spawn_roamers()
 	preload("res://scripts/map/forest_path.gd").ensure_play(self)
 	preload("res://scripts/map/tree_colliders.gd").ensure(self)
@@ -1404,6 +1672,8 @@ func _enter_play() -> void :
 	if not story.step_changed.is_connected(_on_story_step):
 		story.step_changed.connect(_on_story_step)
 	story.on_run_ready()
+	# Forest story v1: wake, pistol choice, generator, radio parts, tower repair.
+	ForestStory.attach(self)
 	_update_hud()
 
 
@@ -1517,7 +1787,7 @@ func _update_survival(delta: float) -> void :
 		depth = minf(depth, 0.25 if burn > 0 else 0.0)
 	var near: = clampf((depth * 45.0 + 30.0) / 30.0, 0.0, 1.0) if depth > 0 else (0.0 if sheltered else _edge_proximity())
 
-	var smoke: = 0.7 if machine.in_smoke else 0.0
+	var smoke: = 0.7 if machine and machine.in_smoke else 0.0
 	audio.set_geiger(maxf(maxf(near, depth), smoke), delta)
 	ui.set_radiation_tint(maxf(near * 0.35 + depth * 0.5, smoke * 0.45))
 	if depth > 0 and not warned_edge:
@@ -1562,10 +1832,11 @@ func _spawn_zombie(type: String) -> void :
 		z.hp = NightSpawner.elite_hp(type, run.day, run)
 		z.set_meta("elite", true)
 		z.set_meta("elite_pay", NightSpawner.elite_pay(type, run.day))
-		z.modulate = Color(1.15, 0.85, 0.35)
+		if z.body and z.body.has_method("set_tint"):
+			z.body.set_tint(Color(1.15, 0.85, 0.35))
 	z.position = spawner.pick_point(_outside_pos())
 
-	if cycle.phase == "night" and type != "boss":
+	if machine and cycle.phase == "night" and type != "boss":
 		machine.assign(z)
 		if z.has_meta("hunt_machine"):
 			z.position = machine.spawn_point(get_world_3d().navigation_map)
@@ -1582,8 +1853,15 @@ func _update_zombies(delta: float) -> void :
 
 	if mode == "play" and world != null and world.map_zones != null:
 		world.map_zones.tick_guards(self)
+	_ai_frame += 1
 	if night:
-		var type: = spawner.poll(delta, _outside_pos(), cycle.t) if zombies.filter( func(z): return not z.dead and not z.has_meta("warehouse")).size() < LoopTuning.LIVE_ZOMBIE_CAP else ""
+		var live: = 0
+		for z2 in zombies:
+			if not z2.dead and not z2.has_meta("warehouse"):
+				live += 1
+				if live >= LoopTuning.LIVE_ZOMBIE_CAP:
+					break
+		var type: = "" if live >= LoopTuning.LIVE_ZOMBIE_CAP else spawner.poll(delta, _outside_pos(), cycle.t)
 		if type != "":
 			_spawn_zombie(type)
 	var pp: = _prey_position()
@@ -1612,7 +1890,7 @@ func _update_zombies(delta: float) -> void :
 			continue
 
 
-		if mode == "play" and not z.dead and absf(pp.y - z.position.y) > 2.5 and not (night and machine.hunting(z)):
+		if mode == "play" and not z.dead and absf(pp.y - z.position.y) > 2.5 and not (night and machine and machine.hunting(z)):
 			continue
 
 		if not night and mode == "play" and not z.dead and z.has_meta("roam"):
@@ -1627,7 +1905,7 @@ func _update_zombies(delta: float) -> void :
 
 		var target: = world.get_gate_point() if warehouse and not z.has_meta("warehouse") else pp
 
-		var on_machine: bool = night and machine.hunting(z) and z.position.distance_to(pp) > 5.0
+		var on_machine: bool = night and machine and machine.hunting(z) and z.position.distance_to(pp) > 5.0
 		if on_machine:
 			target = machine.position
 		if z.type == "spitter":
@@ -1658,6 +1936,10 @@ func _update_zombies(delta: float) -> void :
 		if z.type == "runner" and z.position.distance_to(target) > 6:
 			var toward: = target - z.position
 			pursuit += Vector3( - toward.z, 0, toward.x).normalized() * (3 if z.get_instance_id() % 2 == 0 else -3)
+		var far_ai: = z.position.distance_squared_to(pp) > 324.0
+		if far_ai and (i + _ai_frame) % 3 != 0:
+			z.play("walk", z.t.speed / 1.1)
+			continue
 		var dist: = z.steer(pursuit, delta, nav_map)
 
 		if dist > (reach + 1.3 if on_machine else reach):
@@ -1716,6 +1998,7 @@ func _finish_death(cause: String) -> void :
 	elif shot_path != "":
 		_take_shot(shot_path, true)
 	_delete_save()
+	_record_run_score()
 	services.submit_nights(run.day - 1)
 	profile.best_day = maxi(profile.best_day, run.day)
 	profile.save()
@@ -2173,7 +2456,7 @@ func _unhandled_input(event: InputEvent) -> void :
 			KEY_B:
 				_build_defense()
 			KEY_J:
-				if run.get("radio_found", false):
+				if run.get("radio_found", false) and not world.forest_only:
 					_open_board()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if is_chat_open():
@@ -2219,7 +2502,19 @@ func _is_look_drag(event: InputEvent) -> bool:
 	return false
 
 
+func _camera_clear(from: Vector3, to: Vector3) -> Vector3:
+	# World solids on layer 1 (tree trunks, rocks) can shorten the follow arm.
+	# Ferns and grass have no colliders, so they should not eat the camera.
+	# The player's own hull is excluded. Length never drops below MIN_DIST.
+	if not is_inside_tree() or get_world_3d() == null:
+		return to
+	var space: = get_world_3d().direct_space_state
+	return EnvCamClamp.clamp_pos(space, to, cam_look, EnvCamClamp.exclude_actor(player), from)
+
+
 func _apply_look_relative(dx: float, dy: float) -> void :
+	if absf(dx) < 0.75 and absf(dy) < 0.75:
+		return
 	var s: = _look_settings()
 	var next: = Platform.apply_look_delta(cam_yaw, cam_pitch, dx, dy, float(s.look_sensitivity), bool(s.invert_y))
 	cam_yaw = next.x
@@ -2277,16 +2572,24 @@ func _coop_at_shop_for(who: Player) -> bool:
 		return false
 	if who.get_meta("in_shop", false):
 		return true
-	return CoopSession.at_shop_door(who.position, world.get_shop_point(), SHOP_DOOR_RANGE)
+	return world.has_shop() and CoopSession.at_shop_door(who.position, world.get_shop_point(), SHOP_DOOR_RANGE)
 
 
 func _nearest_zombie() -> Zombie:
+	var assist: = bool(profile.settings.get("aim_assist", false)) if profile else false
 	var best: Zombie = null
-	var best_d: = Player.AIM_RANGE
-	var from: = _actor().position
+	var best_d: = Player.AIM_RANGE * (1.2 if assist else 1.0)
+	var who: = _actor()
+	var from: = who.position
+	var fwd: = Vector3(sin(who.rotation.y), 0, cos(who.rotation.y))
 	for z in zombies:
 		if z.dead:
 			continue
+		if assist:
+			var to: = z.position - from
+			to.y = 0
+			if to.length() > 1.5 and to.normalized().dot(fwd) < 0.2:
+				continue
 		var d: = z.position.distance_to(from)
 		if d < best_d:
 			best_d = d
@@ -2539,6 +2842,8 @@ func _select_weapon(w: String) -> void :
 
 
 func _update_player(delta: float) -> void :
+	if player == null:
+		return
 	player.model.rotation.x *= pow(0.001, delta)
 	if run.is_empty() or mode != "play":
 		move_target = null
@@ -2593,7 +2898,13 @@ func _update_player(delta: float) -> void :
 		loot._update_loot()
 	aim_target = _nearest_zombie()
 	var has_gun: = not ShopStock.owned_guns(run).is_empty()
-	player.avatar.hold("melee" if run.weapon == "melee" else ("gun" if has_gun else ""), run.melee if run.weapon == "melee" else _gun(), 
+	# Declining Agent Jones's pistol leaves the hands empty.
+	var hold_kind: String = "melee" if run.weapon == "melee" else ("gun" if has_gun else "")
+	var hold_id: String = str(run.melee) if run.weapon == "melee" else _gun()
+	if bool(ForestStory.ensure(run).get("fists", false)):
+		hold_kind = ""
+		hold_id = ""
+	player.avatar.hold(hold_kind, hold_id, 
 		aim_target != null or run.fire_cd > -1.5, ItemModels.gear_sig(run.get("attachments", {})))
 	AnimHooks.drive_local(self, moving, delta)
 	if moving:
@@ -2807,6 +3118,13 @@ func _restore_coop_idle_fps() -> void :
 
 
 func _process(delta: float) -> void :
+	if profile and not bool(profile.settings.get("camera_shake", true)):
+		menu_shake = 0.0
+		play_cam_kick = 0.0
+	if ui and bool(profile.settings.get("show_fps", false)) if profile else false:
+		ui.set_fps(Engine.get_frames_per_second())
+	elif ui:
+		ui.set_fps(-1)
 	if _menu_cut_live and mode != "menu":
 		_menu_cut_live = false
 		_menu_swamp_clear(false)
@@ -2887,7 +3205,8 @@ func _process(delta: float) -> void :
 		defenses.step(delta)
 		if cover_field:
 			cover_field.step(delta)
-		machine.step(delta)
+		if machine:
+			machine.step(delta)
 	if mode == "play":
 		if not coop_client:
 			_update_survival(delta)
@@ -2923,10 +3242,18 @@ func _process(delta: float) -> void :
 			player.rotation.y += delta * 0.35
 		_run_sweep(delta)
 	var follow: = Platform.camera_lerp_rate(float(profile.settings.get("look_smoothing", Platform.SMOOTH_DEFAULT)) if profile else Platform.SMOOTH_DEFAULT)
-	camera.position = camera.position.lerp(cam_pos, minf(1, delta * follow))
+	# Lerp the live eye to the (already cleared) target. Do not re-clamp the
+	# live camera here: that used to teleport the arm to 0 against a trunk
+	# and snap it back to full length the moment the player stepped off.
+	# Cap the step so a long (hitch / time-scaled) frame eases instead of jumping.
+	camera.position = camera.position.lerp(cam_pos, minf(0.5, delta * follow))
+	if mode == "play" and player and not has_meta("forest_cam"):
+		# The lerp chord can cut inside MIN_DIST when the target swings around a
+		# trunk; push the live eye radially back out (no jump to the target).
+		var arm: Vector3 = camera.position - (player.position + Vector3(0, EnvCamClamp.PIVOT_HEIGHT, 0))
+		if arm.length() > 0.001 and arm.length() < EnvCamClamp.MIN_DIST:
+			camera.position += arm.normalized() * (EnvCamClamp.MIN_DIST - arm.length())
 	cam_look = cam_look.lerp(cam_target, minf(1, delta * follow))
-	if mode == "play":
-		EnvCamClamp.apply(self)
 	camera.look_at(cam_look)
 	elapsed += delta
 	for c in debug_clicks.duplicate():
@@ -3096,7 +3423,10 @@ func _enter_menu() -> void :
 			ui.render_settings(profile.settings, services.status_text())
 		ui.show_screen("menu")
 		_maybe_prompt_input_mode()
-	if player and world:
+		if OS.get_environment("BJ_LB_SAMPLE") == "1" and shot_path != "":
+			ui.show_menu_screen("leaderboard")
+			get_tree().create_timer(2.4).timeout.connect(func(): _take_shot(shot_path, true))
+	if world:
 		_frame_camera("menu")
 
 
@@ -3119,9 +3449,14 @@ func _menu_spawn() -> void :
 		add_child(h)
 		h.init_zombie("walker", 3, skins)
 		h.scale = Vector3(1.85, 1.65, 1.85)
-		h.position = gate + Vector3(9.0 + randf() * 5.0, 0, (-5.0 if i == 0 else 5.0) + randf_range(-1.0, 1.0))
+		var side: = -1.0 if i == 0 else 1.0
+		var depth: = randf_range(7.0, 10.0) if i == 0 else randf_range(14.0, 18.0)
+		h.position = gate + Vector3(depth, 0, side * randf_range(7.0, 11.0))
 		h.set_meta("bg_dir", 1.0 if randf() < 0.5 else -1.0)
-		h.set_meta("bg_speed", randf_range(0.3, 0.55))
+		h.set_meta("bg_heading", randf_range(-0.45, 0.45) + side * 0.2)
+		h.set_meta("bg_speed", randf_range(0.28, 0.5))
+		h.set_meta("bg_pace", randf_range(0.85, 1.15))
+		h.set_meta("bg_phase", randf())
 		zombies.append(h)
 
 
@@ -3239,12 +3574,20 @@ func _menu_bg(z: Zombie, delta: float) -> void :
 		return
 	var gate: = world.get_gate_point()
 	var dir: float = z.get_meta("bg_dir")
-	z.position.z += dir * z.get_meta("bg_speed") * delta
-	if absf(z.position.z - gate.z) > 12.0:
-		dir = - signf(z.position.z - gate.z)
+	var heading: = float(z.get_meta("bg_heading", 0.0))
+	var step: = Vector3(sin(heading), 0, cos(heading)) * dir * float(z.get_meta("bg_speed")) * delta
+	z.position += step
+	if absf(z.position.z - gate.z) > 14.0 or absf(z.position.x - gate.x) > 22.0:
+		dir = - signf(z.position.z - gate.z) if absf(z.position.z - gate.z) > 14.0 else dir
 		z.set_meta("bg_dir", dir)
-	z.rotation.y = 0.0 if dir > 0 else PI
-	z.play("walk", 0.5)
+	var face: = Vector3(sin(heading), 0, cos(heading)) * dir
+	z.rotation.y = atan2(face.x, face.z)
+	z.play("walk", 0.5 * float(z.get_meta("bg_pace", 1.0)))
+	if not bool(z.get_meta("bg_sought", false)) and z.body and z.body.animating and z.body.anim.is_playing():
+		var clip: = z.body.anim.get_animation(z.body.current_anim)
+		if clip and clip.length > 0.0:
+			z.body.anim.seek(fposmod(float(z.get_meta("bg_phase", 0.0)), 1.0) * clip.length, true)
+		z.set_meta("bg_sought", true)
 
 
 func _menu_boards() -> Array:
@@ -3481,7 +3824,14 @@ func _saved_day() -> int:
 
 func _on_setting(key: String, value: Variant) -> void :
 	profile.settings[key] = value
+	if key == "difficulty":
+		ui.difficulty = str(value)
+		if not run.is_empty():
+			run.difficulty = str(value)
+			_save_run()
+			ui.toast("Difficulty is now %s" % str(value).capitalize())
 	profile.save()
+	preload("res://scripts/settings_file.gd").save_from(profile.settings)
 	_apply_settings()
 	ui.render_settings(profile.settings, services.status_text())
 
@@ -3490,21 +3840,46 @@ func _apply_settings() -> void :
 	var s: Dictionary = Platform.merge_look_settings(profile.settings)
 	profile.settings = s
 	ui.apply_options(s)
+	if s.has("difficulty"):
+		ui.difficulty = str(s.difficulty)
 	if voice_ui and voice_ui.has_method("set_touch_controls"):
 		voice_ui.set_touch_controls(Platform.wants_touch(s))
 	if camera:
 		camera.fov = float(s.fov)
 	if not _cam_arg:
 		cam_offset = Platform.cam_offset_for(s)
+	_set_bus_volume("Master", float(s.get("master", 1.0)))
 	_set_bus_volume("SFX", s.sfx)
 	_set_bus_volume("Music", s.music)
+	var voice_bus: = AudioServer.get_bus_index("Voice")
+	if voice_bus >= 0:
+		AudioServer.set_bus_volume_db(voice_bus, linear_to_db(maxf(float(s.get("voice", 1.0)), 0.0001)))
 	var q: String = s.quality
-	sun.shadow_enabled = q != "low"
+	var shadows_on: = bool(s.get("shadows", true)) and q != "low"
+	sun.shadow_enabled = shadows_on
+	sun.directional_shadow_max_distance = {"low": 36.0, "medium": 70.0, "high": 110.0}[q]
 	var vp: = get_viewport()
 	vp.msaa_3d = {"low": Viewport.MSAA_DISABLED, "medium": Viewport.MSAA_2X, "high": Viewport.MSAA_4X}[q]
-	vp.scaling_3d_scale = 0.75 if q == "low" else 1.0
-	RenderingServer.directional_shadow_atlas_set_size(4096 if q == "high" else 2048, true)
+	var scale: = float(s.get("resolution_scale", 1.0)) * (0.75 if q == "low" else 1.0)
+	vp.scaling_3d_scale = clampf(scale, 0.5, 1.0)
+	RenderingServer.directional_shadow_atlas_set_size(4096 if q == "high" else (1024 if q == "low" else 2048), true)
 	env.ssao_enabled = q == "high"
+	if mode == "play" and camera:
+		camera.far = float(s.get("view_distance", 3000.0))
+	Engine.max_fps = int(s.get("fps_cap", 0))
+	var mobile: = OS.has_feature("web") or OS.has_feature("mobile")
+	Engine.physics_ticks_per_second = 30 if q == "low" else (45 if mobile else 60)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if bool(s.get("vsync", true)) else DisplayServer.VSYNC_DISABLED)
+	var master_bus: = AudioServer.get_bus_index("Master")
+	if master_bus >= 0:
+		AudioServer.set_bus_mute(master_bus, bool(s.get("audio_mute", false)))
+	if voice:
+		voice.mic_gain = clampf(float(s.get("mic_volume", 1.0)), 0.0, 1.0)
+		voice.mute_others = bool(s.get("mute_others", false))
+		if voice.has_method("set_mode"):
+			voice.set_mode(0 if bool(s.get("voice_ptt", true)) else 1)
+		if voice.has_method("set_self_mute"):
+			voice.set_self_mute(bool(s.get("mute_self", true)))
 
 
 func _place_cover() -> void :
@@ -3643,9 +4018,18 @@ func _resume() -> void :
 
 
 func _quit_to_menu() -> void :
+	_record_run_score()
 	_save_run()
 	get_tree().paused = false
 	_enter_menu()
+
+
+func _record_run_score() -> void:
+	# Nights survived is how many nights were finished. Play Games ids are blank, so this stays local.
+	if run.is_empty() or profile == null:
+		return
+	var who: = profile.player_name if str(profile.player_name).strip_edges() != "" else "You"
+	NightBoard.submit(who, str(run.get("difficulty", "normal")), maxi(0, int(run.day) - 1))
 
 
 func _has_save() -> bool:
@@ -3736,6 +4120,11 @@ func _load_run() -> bool:
 		run.lvl[k] = int(run.lvl[k])
 	player.apply_look(profile.look)
 	player.position = Vector3(d.player[0], 0, d.player[1])
+	if not bool(run.get("school_passed", false)) and not _in_forest(player.position):
+		player.position = _woods_spawn()
+	player.position.y = 0.0
+	if StoryState.has_watch(run):
+		_attach_wrist_watch()
 	player.rotation = Vector3(0, PI / 2, 0)
 	cycle.phase = run.phase
 	Season.apply(run)
@@ -3820,8 +4209,9 @@ func _take_shot(path: String, quit_after: bool) -> void :
 
 
 func _update_ambience(delta: float) -> void :
-	audio.set_ambience(weather.rain_sound_level(), delta, world.is_indoors(player.position))
-	audio.set_music(_is_night(), delta, world.is_indoors(player.position) and mode == "play", int(run.get("day", 1)) >= 12)
+	var indoors: = player != null and world != null and world.is_indoors(player.position)
+	audio.set_ambience(weather.rain_sound_level(), delta, indoors)
+	audio.set_music(_is_night(), delta, indoors and mode == "play", int(run.get("day", 1)) >= 12)
 	audio.set_health(float(run.get("hp", 100)) / _max_hp() if mode == "play" else 1.0, delta)
 	audio.tick_v102(self, delta)
 	if mode == "menu":
@@ -3861,7 +4251,7 @@ const SHOP_DOOR_RANGE: = 5.0
 
 
 func _near_shop() -> bool:
-	return not run.is_empty() and player.position.distance_to(world.get_shop_point()) < SHOP_DOOR_RANGE
+	return not run.is_empty() and world.has_shop() and player.position.distance_to(world.get_shop_point()) < SHOP_DOOR_RANGE
 
 
 
@@ -3899,6 +4289,8 @@ func _ensure_shop_fields() -> void :
 
 
 func _enter_shop() -> void :
+	if world and world.forest_only:
+		return
 	if mode != "play":
 		return
 	for z in zombies:
@@ -4066,6 +4458,8 @@ func _outside_pos() -> Vector3:
 
 
 func _enter_warehouse() -> void :
+	if world and world.forest_only:
+		return
 	if mode != "play" or warehouse:
 		return
 	for z in zombies:
@@ -4183,10 +4577,8 @@ func _light_warehouse() -> void :
 	env.background_color = Color.BLACK
 
 
-func _fake_load(step: String) -> void :
-	for i in 11:
-		ui.set_loading(step, i / 10.0)
-		await get_tree().create_timer(0.09).timeout
+func _fake_load(_step: String) -> void :
+	return
 
 
 func _shop_stash_for(id: String) -> Dictionary:
@@ -4390,9 +4782,20 @@ const NEST_WAKE_RANGE: = 25.0
 const RESPAWN_GRACE: = 5.0
 
 
+func _forest_or_guide_hint() -> String:
+	# Forest story objectives replace the survival hint while that opening is running.
+	var story_hint: = ForestStory.objective(self)
+	if story_hint != "":
+		return story_hint
+	return SurvivalGuide.hint(run, profile.tutorial_done, cycle.phase, not world.forest_only)
+
+
 func _interact_text() -> String:
 	if mode != "play" or run.is_empty():
 		return ""
+	var forest_prompt: = ForestStory.prompt(self)
+	if forest_prompt != "":
+		return forest_prompt
 
 	if bool(run.get("downed", false)) or _coop_self_downed:
 		return "You're down. A teammate can revive you"
@@ -4422,11 +4825,11 @@ func _interact_text() -> String:
 		return _late_pass_text()
 	if _near_shop():
 		return "Enter store"
-	if warehouse == null and player.position.distance_to(world.get_warehouse_point()) < WAREHOUSE_DOOR_RANGE:
+	if warehouse == null and not world.forest_only and player.position.distance_to(world.get_warehouse_point()) < WAREHOUSE_DOOR_RANGE:
 		return "Enter warehouse"
 	if warehouse and warehouse.near_exit(player.position):
 		return "Leave warehouse"
-	if warehouse == null and machine.near(player.position):
+	if machine and warehouse == null and machine.near(player.position):
 		return machine.interact_text()
 	if radio_node and player.position.distance_to(radio_node.position) < Radio.PICKUP_RANGE:
 		return "Open radio" if run.radio_found else "Pick up the radio"
@@ -4442,6 +4845,9 @@ func _interact_text() -> String:
 
 
 func _interact() -> void :
+	# Forest story claims the generator and the radio parts before the other prompts.
+	if ForestStory.interact(self):
+		return
 	if StoryDirector.of(self).interact():
 		return
 	if coop and coop.role == CoopSession.Role.CLIENT:
@@ -4469,7 +4875,7 @@ func _interact() -> void :
 	if _interact_text().begins_with("Repair barricade"):
 		loot._repair_barricade()
 		return
-	if warehouse == null and machine.near(player.position):
+	if machine and warehouse == null and machine.near(player.position):
 		AnimHooks.machine_used(self, player, machine.interact_text())
 		machine.interact()
 		return
@@ -4519,7 +4925,8 @@ func _place_radio() -> void :
 	if radio_node:
 		radio_node.queue_free()
 		radio_node = null
-	if run.is_empty() or ( not run.radio_found and not Missions.available(run.day)):
+	# Radio.SPOTS and the job zones are in the old town map; forest-only has no radio.
+	if run.is_empty() or world.forest_only or ( not run.radio_found and not Missions.available(run.day)):
 		return
 	radio_node = Radio.new()
 	add_child(radio_node)
@@ -4574,6 +4981,7 @@ func _update_markers() -> void :
 		ms.append({"pos": Vector3(run.bag.pos[0], 0, run.bag.pos[1]), "color": Color("7fd0ff")})
 	if profile.warehouse_known:
 		ms.append({"pos": MapLayout.WAREHOUSE, "color": Color("c9a0ff")})
+	ms.append({"pos": Vector3(-322, 0, 22), "color": Color("ffd27a")})
 	ui.minimap.markers = ms
 
 
@@ -4600,7 +5008,7 @@ func _respawn(cause: String) -> void :
 		_end_mission(false, "You fell. The hold is lost.")
 	run.hp = _max_hp()
 	run.hunger = 100.0
-	player.position = world.get_spawn_point()
+	player.position = _woods_spawn()
 	player.rotation = Vector3(0, PI / 2, 0)
 	_frame_camera("play")
 	camera.position = cam_pos
@@ -4637,12 +5045,14 @@ func _update_run_props(delta: float) -> void :
 
 
 func _mission_dawn() -> void :
-	if run.day == Missions.FIRST_DAY and not run.radio_found:
+	if world.forest_only:
+		run.missions = []
+	elif run.day == Missions.FIRST_DAY and not run.radio_found:
 		_place_radio()
 		ui.toast("Your radio picked up a signal. Find the FM radio.")
 		ui.flash_banner("A signal in the static")
 		audio.play("radio_static", null, -4)
-	if run.radio_found:
+	if run.radio_found and not world.forest_only:
 		run.missions = Missions.generate(run.day, mission_rng, Difficulty.reward_mult(run), _unlocked_regions())
 
 	mission_nest.clear()
@@ -4896,6 +5306,8 @@ func _restore_solo_saves() -> void :
 
 
 func _coop_boot() -> void :
+	# Multiplayer is parked. Do not host, join, or start a relay session.
+	return
 	if coop_bind_explicit != "":
 		var refused: = CoopSession.bind_error(coop_bind_explicit)
 		if refused != "":
@@ -5012,6 +5424,8 @@ func _refresh_friends_ui() -> void :
 
 
 func _start_host_at(ip: String) -> void :
+	if not _town_ready:
+		await _prepare_town()
 	_use_coop_saves()
 	_apply_identity_to_coop()
 	if coop.start_host(coop_port, ip) != OK:
@@ -5242,6 +5656,8 @@ func _coop_on_join_failed(reason: String) -> void :
 
 
 func _coop_on_welcome(info: Dictionary) -> void :
+	if not _town_ready:
+		await _prepare_town()
 	if _menu_pending != "":
 		_send_pending_session_request()
 	elif mode != "play":
@@ -5256,6 +5672,7 @@ func _enter_play_as_client() -> void :
 	_drop_warehouse()
 	mode = "play"
 	player.visible = true
+	player.position = _woods_spawn()
 	world.set_menu_breach(false)
 	_clear_zombies()
 	cycle.running = false
@@ -5267,7 +5684,8 @@ func _enter_play_as_client() -> void :
 	if cover_field:
 		cover_field.rebuild()
 	RadMachine.ensure(run)
-	machine._rebuild_bolt_ons()
+	if machine:
+		machine._rebuild_bolt_ons()
 	_update_hud()
 
 
@@ -5299,7 +5717,7 @@ func _ensure_coop_avatar(id: int) -> Player:
 	add_child(p)
 	p.setup()
 	p.apply_look(profile.look)
-	p.position = world.get_spawn_point() + Vector3(1.6, 0, 1.2)
+	p.position = _woods_spawn() + Vector3(1.6, 0, 1.2)
 	p.set_meta("coop_hp", _max_hp())
 	coop_avatars[id] = p
 	return p
@@ -6156,7 +6574,7 @@ func _craft_from_bench(output: String) -> void :
 		coop.send_action("craft", {"id": output})
 		return
 	var who: = _actor() if _actor() else player
-	if who == null:
+	if who == null or workbench == null:
 		return
 	var reason: = BenchHost.craft(run, output, workbench, who.position)
 	if reason != "":
@@ -6351,6 +6769,8 @@ func _menu_forest_spawn() -> void :
 	world.set_menu_breach(false)
 	preload("res://scripts/map/thick_forest.gd").ensure_menu(self)
 	preload("res://scripts/map/forest_path.gd").ensure_menu(self)
+	preload("res://scripts/menu/menu_forest.gd").clear_near(world, menu_eye, 20.0)
+	world.set_meta("menu_logs_hidden", true)
 	if menu_cull.active:
 		menu_cull.restore()
 	if ui and ui.menu_backdrop and ui.menu_backdrop.has_method("clear_crack"):

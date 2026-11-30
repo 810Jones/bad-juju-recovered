@@ -1,5 +1,8 @@
 class_name CombatPose
 extends SkeletonModifier3D
+# Procedural upper-body layer on top of the clips: arm two-bone IK for aim,
+# swing, throw, reload, relaxed/talk arms and the watch look, plus a small
+# spine yaw/pitch. Also computes `grip` / `grip_dir` for the held weapon.
 
 
 
@@ -40,6 +43,8 @@ var relax_w: = 0.0
 var talk_mode: = ""
 var talk_w: = 0.0
 var move_speed: = 0.0
+# 0..1. Omj intro raises the right wrist so the survivor looks at the watch.
+var watch_w: = 0.0
 var _talk_last: = "talk"
 var _talk_t: = 0.0
 var _stride: = 0.0
@@ -58,6 +63,11 @@ var _R: = Vector3(-1, 0, 0)
 func setup(sk: Skeleton3D) -> void :
 	for n in ["Hips", "Spine2", "Neck", "RightArm", "RightForeArm", "RightHand", "LeftArm", "LeftForeArm", "LeftHand", "RightHandMiddle1"]:
 		_b[n] = Bones.find(sk, n)
+		if _b[n] < 0:
+			# A rig without this bone gets no IK/grip; _b empty skips the modifier.
+			push_warning("CombatPose: no %s bone on %s, IK off" % [n, sk.get_path()])
+			_b.clear()
+			return
 	var a: = sk.get_bone_global_rest(_b.RightArm).origin
 	var e: = sk.get_bone_global_rest(_b.RightForeArm).origin
 	var h: = sk.get_bone_global_rest(_b.RightHand).origin
@@ -190,6 +200,12 @@ func _process_modification_with_delta(delta: float) -> void :
 		rpole = rpole.lerp(R * 0.35 - F * 0.8 - U * 0.2, bw * (1.0 - clampf(w, 0.0, 1.0)))
 		lpole = lpole.lerp( - R * 0.35 - F * 0.8 - U * 0.2, bw * (1.0 - clampf(w, 0.0, 1.0)))
 		w = maxf(w, bw)
+	if watch_w > 0.001:
+		var look_at: Vector3 = chest + (R * 0.38 + U * 0.06 + F * 0.7) * L
+		rh = look_at if rh == null else (rh as Vector3).lerp(look_at, watch_w)
+		rpole = U * 0.85 + R * 0.2
+		pitch += 0.32 * watch_w
+		w = maxf(w, watch_w)
 	if mode == "bone" and stance in ["pistol", "rifle"]:
 		rh = null
 		lh = support if action == "" and stance in ["pistol", "rifle"] else null
@@ -217,6 +233,8 @@ func _process_modification_with_delta(delta: float) -> void :
 
 
 func _update_grip(sk: Skeleton3D, F: Vector3) -> void :
+	if _b.is_empty():
+		return
 	var hand: = sk.get_bone_global_pose(_b.RightHand).origin
 	var palm: = sk.get_bone_global_pose(_b.RightHandMiddle1).origin
 	grip = hand.lerp(palm, 0.6)

@@ -223,6 +223,17 @@ func _aim_menu_sun() -> void :
 	sun.global_transform = Transform3D(Basis.looking_at(d, Vector3.UP), sun.global_position)
 
 
+func _apply_forest_sky() -> void :
+	var forest: Node = game.world.get_node_or_null("DeepForest") if game.world else null
+	if forest == null or not forest.has_method("apply"):
+		return
+	var p: Vector3 = game.player.position
+	var night := 0.0
+	if game.cycle:
+		night = 1.0 if str(game.cycle.phase) == "night" else 0.15
+	forest.apply(env, sun, p.x, p.z, night)
+
+
 func restore_flat_sky() -> void :
 	if _menu_sky_tw and _menu_sky_tw.is_valid():
 		_menu_sky_tw.kill()
@@ -233,7 +244,9 @@ func restore_flat_sky() -> void :
 
 
 func update(delta: float) -> void :
-	if game.mode != "menu" and env.background_mode == Environment.BG_SKY:
+	if game.mode == "play" and game.player:
+		_apply_forest_sky()
+	elif game.mode != "menu" and env.background_mode == Environment.BG_SKY:
 		restore_flat_sky()
 	if game.mode == "play" and not game.run.is_empty():
 		_sync_season()
@@ -300,6 +313,14 @@ func update(delta: float) -> void :
 
 	game.flood.visible = game.flood.light_energy > FLOOD_OFF
 	env.tonemap_exposure += (L.exposure - env.tonemap_exposure) * k
+	if game.mode == "menu":
+		sun.light_energy = maxf(sun.light_energy, 1.55)
+		env.ambient_light_energy = maxf(env.ambient_light_energy, 1.05)
+		env.tonemap_exposure = maxf(env.tonemap_exposure, 1.22)
+		if game.get("menu_view_ready") and game.flood:
+			var look: Vector3 = game.menu_look
+			game.flood.light_energy = maxf(game.flood.light_energy, 1.35)
+			game.flood.look_at_from_position(look + Vector3(-3.5, 5.5, 2.5), look + Vector3(0, 1.3, 0))
 	game.world.update_fires(L.fire)
 
 

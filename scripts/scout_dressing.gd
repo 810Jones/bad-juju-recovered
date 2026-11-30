@@ -1,5 +1,6 @@
 class_name ScoutDressing
 extends RefCounted
+# Forest dressing. The swamp props stay out until the school gate opens.
 
 
 
@@ -22,10 +23,10 @@ static func place(world: Node3D) -> void :
 	world.add_child(root)
 	var low: bool = ZONES.low_quality()
 	_forest(world, root, low)
-	_swamp(world, root, low)
-	_school(world, root, low)
-	_underground(world, root, low)
-	_debris(world, root, low)
+	if bool(world.get_meta("forest_only", true)):
+		_bound_forest(world, root, low)
+	# Forest-only: do not instantiate the ruined school, its swamp gate,
+	# the crypt, or the roadside wreckage. Assets stay on disk.
 	_pickups(world, root, low)
 	_camp_and_big(world, root, low)
 
@@ -39,12 +40,13 @@ static func _forest(world: Node3D, root: Node3D, low: bool) -> void :
 
 
 
-	_place_piece(world, n, "fir_tree_01", "fir_tree_01_c_LOD0", Vector3(-375, 0, -40), 0.2, 1.0, "trunk")
-	_place_piece(world, n, "fir_tree_01", "fir_tree_01_c_LOD0", Vector3(-300, 0, -96), 1.1, 0.9, "trunk")
-	_place_piece(world, n, "fir_tree_01", "fir_tree_01_c_LOD0", Vector3(-392, 0, 16), 0.6, 1.05, "trunk")
-
-	_place_piece(world, n, "pine_sapling_small", "pine_sapling_small_a", Vector3(-325, 0, -28), 0.4, 1.0, "sapling")
-	_place_piece(world, n, "pine_sapling_small", "pine_sapling_small_b", Vector3(-360, 0, 18), 2.2, 1.1, "sapling")
+	# Extra CC0 firs and saplings fight the Poly Haven pine stand, so they stay off when that pack is in.
+	if not EnvPolyhaven.available():
+		_place_piece(world, n, "fir_tree_01", "fir_tree_01_c_LOD0", Vector3(-375, 0, -40), 0.2, 1.0, "trunk")
+		_place_piece(world, n, "fir_tree_01", "fir_tree_01_c_LOD0", Vector3(-300, 0, -96), 1.1, 0.9, "trunk")
+		_place_piece(world, n, "fir_tree_01", "fir_tree_01_c_LOD0", Vector3(-392, 0, 16), 0.6, 1.05, "trunk")
+		_place_piece(world, n, "pine_sapling_small", "pine_sapling_small_a", Vector3(-325, 0, -28), 0.4, 1.0, "sapling")
+		_place_piece(world, n, "pine_sapling_small", "pine_sapling_small_b", Vector3(-360, 0, 18), 2.2, 1.1, "sapling")
 	if low:
 		return
 	_place(world, n, "fern_02", Vector3(-328, 0, -28), 0.3, 1.0, "none")
@@ -56,6 +58,44 @@ static func _forest(world: Node3D, root: Node3D, low: bool) -> void :
 	_place(world, n, "dry_branches_medium_01", Vector3(-355, 0, -36), 0.9, 1.0, "none")
 	_place(world, n, "moss_01", Vector3(-305, 0, 14), 0.2, 1.0, "none")
 	_place(world, n, "boulder_01", Vector3(-388, 0, -88), 0.4, 1.0, "aabb")
+
+
+static func add_swamp(world: Node3D) -> void:
+	var root: = world.get_node_or_null("ScoutDressing")
+	if root == null or root.get_node_or_null("area_swamp") != null:
+		return
+	_swamp(world, root, ZONES.low_quality())
+
+
+static func _bound_forest(world: Node3D, root: Node3D, _low: bool) -> void:
+	var n: = Node3D.new()
+	n.name = "forest_bound"
+	root.add_child(n)
+	var x: = -420.0
+	while x < -24.0:
+		if x < -350.0 or x > -294.0:
+			_place(world, n, "modular_chainlink_fence", Vector3(x, 0, 56), 0.0, 1.0, "aabb")
+		x += 22.0
+	if not EnvPolyhaven.available():
+		var z: = -180.0
+		while z < 48.0:
+			_place_piece(world, n, "fir_tree_01", "fir_tree_01_c_LOD0", Vector3(-430, 0, z), 0.3, 1.0, "trunk")
+			z += 28.0
+
+
+static func _school_gate(root: Node3D) -> void:
+	var area: = Area3D.new()
+	area.name = "SchoolGate"
+	area.position = Vector3(-322, 1.2, 28)
+	area.monitoring = true
+	area.monitorable = false
+	area.set_script(load("res://scripts/school_gate.gd"))
+	var shape: = CollisionShape3D.new()
+	var box: = BoxShape3D.new()
+	box.size = Vector3(6.0, 2.4, 2.0)
+	shape.shape = box
+	area.add_child(shape)
+	root.add_child(area)
 
 
 static func _swamp(world: Node3D, root: Node3D, low: bool) -> void :
@@ -201,12 +241,42 @@ static func _camp_and_big(world: Node3D, root: Node3D, low: bool) -> void :
 	var n: = Node3D.new()
 	n.name = "area_camp_big"
 	root.add_child(n)
-
-	_place(world, n, "stone_fire_pit", Vector3(-262, 0, -78), 0.4, 1.0, "aabb")
-	_place(world, n, "barrel_stove", Vector3(-266, 0, -74), 1.1, 1.0, "aabb")
-	_place(world, n, "portable_generator", Vector3(-258, 0, -82), 0.3, 1.0, "aabb")
+	# Fire-pit camp at the spawn. The generator and workbench are not placed.
+	place_campsite(n, Omj.MENU_CAMP)
 	if not low:
 		_place(world, n, "mountainside", Vector3(-396, 0, -160), 1.2, 1.0, "aabb")
+
+
+# Stone fire pit, log seats, and stools. Uses models already in the repo.
+static func place_campsite(parent: Node3D, at: Vector3) -> void:
+	var pit_at: = at + Vector3(1.7, 0.0, 0.5)
+	_mesh_at(parent, EnvPBR.model("stone_fire_pit"), "FirePit", pit_at, 0.3, 1.45)
+	var log_m: Mesh = EnvAssets.mesh("nature/log")
+	_mesh_at(parent, log_m, "LogSeatA", pit_at + Vector3(1.45, 0.0, 0.1), 1.2, 2.4)
+	_mesh_at(parent, log_m, "LogSeatB", pit_at + Vector3(-0.1, 0.0, 1.35), 0.3, 2.4)
+	_mesh_at(parent, log_m, "LogSeatC", pit_at + Vector3(-1.15, 0.0, -0.55), 2.2, 2.2)
+	var stool: Mesh = EnvPBR.model("folding_wooden_stool")
+	_mesh_at(parent, stool, "StoolA", pit_at + Vector3(0.15, 0.0, -1.55), 0.4, 1.25)
+	_mesh_at(parent, stool, "StoolB", pit_at + Vector3(1.85, 0.0, 1.55), 2.6, 1.25)
+	var light: = OmniLight3D.new()
+	light.name = "CampfireLight"
+	light.light_color = Color("ff8a3a")
+	light.light_energy = 2.2
+	light.omni_range = 8.0
+	light.shadow_enabled = false
+	light.position = pit_at + Vector3(0, 0.7, 0)
+	parent.add_child(light)
+
+
+static func _mesh_at(parent: Node3D, mesh: Mesh, node_name: String, at: Vector3, yaw: float, scale: float) -> void:
+	if mesh == null:
+		return
+	var mi: = MeshInstance3D.new()
+	mi.name = node_name
+	mi.mesh = mesh
+	var lift: = -mesh.get_aabb().position.y * scale
+	mi.transform = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scale), at + Vector3(0, lift, 0))
+	parent.add_child(mi)
 
 
 static func _place(world: Node3D, parent: Node3D, id: String, pos: Vector3, rot_y: float, scale: float, solid: String, snap: bool = true) -> void :

@@ -65,7 +65,15 @@ const PLAYER: = {
 
 
 
-	"aim_pistol": {"files": ["pistol idle", "pl_pistol_idle"], "ph": "idle", "loop": true}, 
+	"aim_pistol": {"files": ["pistol idle", "pl_pistol_idle"], "ph": "idle", "loop": true},
+	"pistol_run": {"files": ["pistol run"], "ph": "run", "loop": true, "speed": 3.2},
+	"pistol_back": {"files": ["pistol walk backward"], "ph": "walk", "loop": true, "speed": 1.2},
+	"pistol_strafe": {"files": ["pistol strafe"], "ph": "strafe", "loop": true, "speed": 1.2},
+	"pistol_strafe_r": {"files": ["pistol strafe"], "ph": "strafe", "loop": true, "speed": 1.2},
+	"gesture_nod": {"files": ["head nod yes"], "ph": "idle"},
+	"gesture_ack": {"files": ["acknowledging"], "ph": "idle"},
+	"gesture_think": {"files": ["thoughtful head shake"], "ph": "idle"},
+	"gesture_shake": {"files": ["shaking head no"], "ph": "idle"}, 
 	"fire_pistol": {"files": ["shooting pistol", "shooting", "pistol shoot", "pl_pistol_fire"], "ph": "idle", "upper": true}, 
 	"reload_pistol": {"files": ["pistol reload", "pl_pistol_reload"], "alias": {"role": "reload", "rate": 1.15}, "ph": "idle", "upper": true}, 
 	"aim_pistol_move": {"files": ["pistol walk", "pl_pistol_walk"], "alias": {"role": "aim_pistol"}, "ph": "idle", "loop": true}, 

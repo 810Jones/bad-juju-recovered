@@ -53,15 +53,10 @@ static func spots(world: World, trees: Array) -> Array:
 
 static func _ok(world: World, keep: Array, trees: Array, x: float, z: float) -> bool:
 	var q: = Vector2(x, z)
-	if not Expansions.is_safe(Vector3(x, 0, z)):
+	if not Expansions.REGIONS["forest"].has_point(q):
 		return false
-	if world and not world.clear_of_buildings(x, z):
+	if not EnvNature._forest_ok(world, keep, x, z):
 		return false
-	if EnvNature._near_road(x, z, 4.0) or not EnvExtras.clear_of(x, z):
-		return false
-	for k in keep:
-		if q.distance_to(k[0]) < k[1]:
-			return false
 	for t in trees:
 		if q.distance_to(Vector2(t.x, t.z)) < TREE_CLEAR:
 			return false

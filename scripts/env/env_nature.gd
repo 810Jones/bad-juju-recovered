@@ -13,8 +13,8 @@ const SEED: = 7331
 const TRUNK_R: = 0.32
 const TRUNK_H: = 4.0
 
-const FOREST_STEP: = 6.0
-const FOREST_FILL: = 0.85
+const FOREST_STEP: = 4.5
+const FOREST_FILL: = 0.92
 const VILLAGE_STEP: = 8.0
 const VILLAGE_FILL: = 0.55
 const SWAMP_STEP: = 11.0
@@ -22,6 +22,15 @@ const SWAMP_FILL: = 0.5
 
 const SAFE_STRIP: = 24.0
 const SAFE_EDGE: = 14.0
+
+# Walk lane (forest floor, no dirt mesh). 5.5 m clear between trunk
+# surfaces at TRUNK_R, so keep trunks 3.1 m off the wobbling centreline.
+const LANE_HALF: = 3.1
+const LANE_WOBBLE: = 2.0
+const SPAWN_CLEAR: = 22.0
+const SCHOOL_AT: = Vector2(-322, 22)
+const SCHOOL_CLEAR: = 12.0
+const SCHOOL_GATE: = Vector2(-322, 40)
 
 
 
@@ -77,21 +86,51 @@ static func _grid(r: Rect2, step: float, fill: float, seed_: int, ok: Callable) 
 	return out
 
 
-static func _forest_ok(world: World, keep: Array, x: float, z: float) -> bool:
-	var safe: Rect2 = MapLayout.SAFE_RECT
+# Town keep-outs stay off inside the sealed forest (the town, roads,
+# warehouse, radio and old base are not loaded). Camp, the spawn grove,
+# the school clearing, loot slots and the walk lane still stay open.
+static func _forest_ok(_world: World, keep: Array, x: float, z: float) -> bool:
 	var q: = Vector2(x, z)
-	if safe.grow(6.0).has_point(q):
-		var west: = x < safe.position.x + SAFE_STRIP
-		var north: = z < safe.position.y + SAFE_EDGE and x < -150.0
-		var south: = z > safe.end.y - SAFE_EDGE and x < -150.0
-		if not (west or north or south) or not safe.grow(-2.0).has_point(q):
-			return false
-	if not world.clear_of_buildings(x, z) or _near_road(x, z, 3.0) or not EnvExtras.clear_of(x, z):
+	if on_walk_lane(x, z):
 		return false
 	for k in keep:
 		if q.distance_to(k[0]) < k[1]:
 			return false
 	return true
+
+
+static var _lane_pts: PackedVector2Array = PackedVector2Array()
+
+
+static func lane_points() -> PackedVector2Array:
+	if not _lane_pts.is_empty():
+		return _lane_pts
+	var Z = preload("res://scripts/map/zones_v1.gd")
+	_lane_pts = PackedVector2Array()
+	_append_lane_leg(_lane_pts, Vector2(Z.SPAWN.x, Z.SPAWN.z), Z.OMJ_CAMP, 0.6)
+	_append_lane_leg(_lane_pts, Z.OMJ_CAMP, SCHOOL_GATE, 2.1)
+	return _lane_pts
+
+
+static func _append_lane_leg(out: PackedVector2Array, a: Vector2, b: Vector2, phase: float) -> void :
+	var n: = maxi(2, int(a.distance_to(b) / 4.0))
+	var dir: = (b - a).normalized()
+	var perp: = Vector2( - dir.y, dir.x)
+	var start: = 0 if out.is_empty() else 1
+	for i in range(start, n + 1):
+		var t: = float(i) / float(n)
+		var fade: = sin(t * PI)
+		var wob: = sin(t * PI * 2.0 + phase) * LANE_WOBBLE * fade
+		out.append(a.lerp(b, t) + perp * wob)
+
+
+static func on_walk_lane(x: float, z: float) -> bool:
+	var q: = Vector2(x, z)
+	var pts: = lane_points()
+	for i in pts.size() - 1:
+		if Geometry2D.get_closest_point_to_segment(q, pts[i], pts[i + 1]).distance_to(q) < LANE_HALF:
+			return true
+	return false
 
 
 static func _near_road(x: float, z: float, margin: float) -> bool:
@@ -106,41 +145,39 @@ static func _near_road(x: float, z: float, margin: float) -> bool:
 
 static func _keepouts() -> Array:
 	var out: = []
-	var base: Dictionary = MapLayout.ZONES["base"]
-	out.append([Vector2(base.center.x, base.center.z), base.radius + 8.0])
-	for zone in MapLayout.LOOT:
-		var c: Vector3 = MapLayout.ZONES[zone].center
-		for l in MapLayout.LOOT[zone]:
-			out.append([Vector2(c.x + l[0], c.z + l[1]), 5.0])
-	for zone in MapLayout.WRECKS:
-		var c: = MapLayout.zone_center(zone)
-		for w in MapLayout.WRECKS[zone]:
-			out.append([Vector2(c.x + w[1], c.z + w[2]), 6.0])
-	for zone in MapLayout.FIRES:
-		var c: = MapLayout.zone_center(zone)
-		for f in MapLayout.FIRES[zone]:
-			out.append([Vector2(c.x + f[0], c.z + f[1]), 5.0])
-	for p in MapLayout.POCKETS:
-		out.append([Vector2(p.center.x, p.center.z), p.radius + 4.0])
-	for p in MapLayout.pocket_loot():
-		out.append([Vector2(p.x, p.z), 4.0])
-	for s in Radio.SPOTS:
-		out.append([Vector2(s.x, s.z), 6.0])
-	for zone in Missions.ZONES:
-		var c: Vector3 = MapLayout.ZONES[zone].center
-		out.append([Vector2(c.x, c.z), Missions.HOLD_RADIUS + 4.0])
-	out.append([MapLayout.WAREHOUSE_RECT.get_center(), 22.0])
-	out.append([Vector2(MapLayout.ROAD_MOUTH.x, MapLayout.ROAD_MOUTH.z), 10.0])
+	var Z = preload("res://scripts/map/zones_v1.gd")
+	out.append([Z.OMJ_CAMP, Z.MENU_CLEAR])
+	out.append([Vector2(Z.SPAWN.x, Z.SPAWN.z), SPAWN_CLEAR])
+	out.append([SCHOOL_AT, SCHOOL_CLEAR])
+	for zone in Z.SLOTS:
+		for s in Z.SLOTS[zone]:
+			out.append([Vector2(float(s[1]), float(s[2])), float(Z.SLOT_CLEAR[s[0]])])
 	return out
 
 
 
 
+# Pine grid points, undergrowth, and forest-floor patch. The patch follows the shrunk forest rect.
+# With the Poly Haven set present (EnvPolyhaven) the trees, ring, ground cover and floor use it;
+# otherwise the old fir/bush build below runs unchanged. Rollback: git tag pre-polyhaven-world.
 static func build_forest(world: World) -> Node3D:
 	var root: = Node3D.new()
 	root.name = "DeepForest"
 	var pts: = forest_points(world)
 	_trees(root, pts, "pine")
+	if EnvPolyhaven.available():
+		var belt_ph: Rect2 = Expansions.REGIONS["forest"]
+		var ring: = EnvPolyhaven.ring_points(belt_ph)
+		root.set_meta("ph_trees", EnvPolyhaven.plant_trees(root, pts, ring))
+		root.set_meta("ph_ring", ring.size())
+		var keep: = _keepouts()
+		root.set_meta("ph_cover", EnvPolyhaven.plant_cover(root, pts, func(x: float, z: float) -> bool:
+			return _forest_ok(world, keep, x, z)))
+		_ph_floor(root, belt_ph.grow(EnvPolyhaven.RING_OUT))
+		root.add_child(EnvForestLoot.build(world, pts))
+		root.set_meta("tree_count", pts.size())
+		root.set_meta("trees", pts)
+		return root
 
 	var rng: = RandomNumberGenerator.new()
 	rng.seed = SEED + 10
@@ -158,7 +195,7 @@ static func build_forest(world: World) -> Node3D:
 		EnvAssets.multi(root, bush, bushes, "Undergrowth", EnvAssets.NEAR)
 	else:
 		_multi(root, _sphere(0.8, Color("24361f")), bushes, "Undergrowth", false)
-	var belt: = Rect2(-440, -200, MapLayout.SAFE_RECT.position.x + 440, 260)
+	var belt: Rect2 = Expansions.REGIONS["forest"]
 	_tex_patch(root, belt, "forest_floor", 6.0, Color("537c69"), Color("232c1c"), 0.003)
 	root.add_child(EnvForestLoot.build(world, pts))
 	root.set_meta("tree_count", pts.size())
@@ -271,6 +308,7 @@ static func build_swamp(_world: World) -> Node3D:
 
 
 
+# Trunk colliders (cylinders on layer 1) for every point, then the tree meshes by kind.
 static func _trees(root: Node3D, pts: Array[Vector3], kind: String) -> void :
 	var trunks: Array[Transform3D] = []
 	var crowns_a: Array[Transform3D] = []
@@ -282,7 +320,7 @@ static func _trees(root: Node3D, pts: Array[Vector3], kind: String) -> void :
 	var rng: = RandomNumberGenerator.new()
 	rng.seed = SEED + kind.length()
 	for p in pts:
-		var s: = p.y
+		var s: = p.y * (EnvPolyhaven.scale_from_camp(p) if EnvPolyhaven.available() else 1.0)
 		var rot: = Basis(Vector3.UP, rng.randf() * TAU)
 		var at: = Vector3(p.x, 0, p.z)
 		var lean: = Basis(Vector3.RIGHT, rng.randf_range(-0.06, 0.06)) if kind == "cypress" else Basis()
@@ -304,7 +342,9 @@ static func _trees(root: Node3D, pts: Array[Vector3], kind: String) -> void :
 		body.add_child(shape)
 	root.add_child(body)
 
-
+	# Forest pines: colliders above, meshes come from EnvPolyhaven in build_forest.
+	if kind == "pine" and EnvPolyhaven.available():
+		return
 	if _model_trees(root, pts, kind):
 		return
 	var bark: = Color("3b2c20") if kind != "cypress" else Color("4a4538")
@@ -416,6 +456,33 @@ static func _sphere(r: float, c: Color) -> SphereMesh:
 	return sm
 
 
+
+
+# Forest floor under the zone ground: same splat shader as ZonesV1Node, so east of the zone planes
+# and under the ring the Poly Haven layers continue without a seam.
+static func _ph_floor(root: Node3D, r: Rect2) -> void :
+	var zs: GDScript = preload("res://scripts/map/zones_v1_node.gd")
+	var Z: = preload("res://scripts/map/zones_v1.gd")
+	var mat: = ShaderMaterial.new()
+	mat.shader = preload("res://scripts/map/map_ground_v1.gdshader")
+	mat.set_shader_parameter("tex_dead", EnvAssets.texture("scorched"))
+	mat.set_shader_parameter("tex_mud", EnvAssets.texture("mud"))
+	mat.set_shader_parameter("noise_tex", zs._make_noise())
+	mat.set_shader_parameter("borders", Vector4(Z.BORDERS[0], Z.BORDERS[1], Z.BORDERS[2], Z.BORDERS[3]))
+	mat.set_shader_parameter("blends", Vector4(Z.BLEND[0], Z.BLEND[1], Z.BLEND[2], Z.BLEND[3]))
+	mat.set_shader_parameter("barren_x_end", Z.BARREN.end.x)
+	mat.set_shader_parameter("barren_x_start", Z.BARREN.position.x)
+	mat.set_shader_parameter("barren_x_blend", Z.BARREN_X_BLEND)
+	EnvPolyhaven.apply_ground(mat)
+	var mi: = MeshInstance3D.new()
+	var pm: = PlaneMesh.new()
+	pm.size = r.size
+	mi.mesh = pm
+	mi.material_override = mat
+	mi.position = Vector3(r.get_center().x, 0.003, r.get_center().y)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.name = "PH_ForestFloor"
+	root.add_child(mi)
 
 
 static func _tex_patch(root: Node3D, r: Rect2, tex: String, tile: float, tint: Color, fallback: Color, y: float) -> void :

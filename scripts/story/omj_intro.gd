@@ -46,7 +46,7 @@ var _flash: ColorRect
 var _speak_until: = 0.0
 var _watch_on: = ""
 var _watch_from: = Transform3D()
-var _arm: Node3D
+var _wrist_att: BoneAttachment3D
 var _offer_shot: = false
 var _phone: = false
 var _done: = false
@@ -159,11 +159,21 @@ func _apply_camera(_delta: float) -> void :
 	var b: = sin(t * 1.1) * 0.012
 	var eye: = _eye + Vector3(0, b, 0) + _right * sin(t * 0.6) * 0.01
 	if _phase == "watch":
-
-		var g: = smoothstep(0.0, 0.5, _watch_t) * (1.0 - smoothstep(1.7, 2.3, _watch_t))
-		look += Vector3(0, -0.35 * g, 0)
+		_frame_receive_camera(cam)
+		return
 	cam.look_at_from_position(eye, look, Vector3.UP)
 	cam.fov = lerpf(_fov0, 55.0, k)
+
+
+# The survivor mesh faces the opposite way from the node's forward. Frame that face and the raised wrist.
+func _frame_receive_camera(cam: Camera3D) -> void:
+	var player: Node3D = main.player
+	var rise: = smoothstep(0.0, 0.4, _watch_t)
+	var face: = -_fwd
+	var eye: = player.global_position + face * 2.15 + _right * 0.85 + Vector3(0, 1.55, 0)
+	var focus: = player.global_position + face * 0.55 + _right * 0.28 + Vector3(0, 1.25, 0)
+	cam.look_at_from_position(eye, focus, Vector3.UP)
+	cam.fov = lerpf(40.0, 32.0, rise)
 
 
 
@@ -263,7 +273,7 @@ func _take_watch() -> void :
 		_build_watch()
 	_watch_from = _watch.global_transform
 	_watch_on = "fly"
-	_build_arm()
+	_show_player_wrist()
 
 
 func _build_watch() -> void :
@@ -372,87 +382,70 @@ func _place_watch_in_hand() -> void :
 
 
 
-const WRIST_POS: = Vector3(0.0, -0.085, -0.36)
-const ARM_FROM: = Vector3(-0.4, -0.36, -0.3)
-const ARM_TO: = Vector3(0.1, -0.05, -0.37)
+# Watch case sits on the survivor's RightHand bone. Cylinder faces out from the wrist.
+const WATCH_ON_WRIST: = Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0.0, 0.09, 0.02))
 
 
-func _wrist_xform() -> Transform3D:
-	var a: = (ARM_TO - ARM_FROM).normalized()
-	var n: = Vector3(0.0, 0.55, 1.0).normalized()
-	n = (n - a * n.dot(a)).normalized()
-	return Transform3D(Basis(a, n, a.cross(n)).orthonormalized(), WRIST_POS + n * 0.026)
+func _show_player_wrist() -> void:
+	var player: Node3D = main.player
+	player.visible = true
+	var pose: CombatPose = player.avatar.pose if player.avatar else null
+	if pose:
+		pose.watch_w = 1.0
+	_wrist_att = _ensure_wrist_attachment()
 
 
-
-func _build_arm() -> void :
-	_arm = Node3D.new()
-	var look: Dictionary = main.profile.look if main.profile else {}
-	var skin: = StandardMaterial3D.new()
-	skin.albedo_color = Wardrobe.TONES[clampi(int(look.get("tone", 1)), 0, Wardrobe.TONES.size() - 1)]
-	skin.roughness = 0.7
-	var cloth: = StandardMaterial3D.new()
-	cloth.albedo_color = Color(0.17, 0.18, 0.15)
-	cloth.roughness = 0.95
-	var glove: = StandardMaterial3D.new()
-	glove.albedo_color = Color(0.12, 0.09, 0.07)
-	glove.roughness = 0.75
-	var a: = (ARM_TO - ARM_FROM).normalized()
-	var cuff: = WRIST_POS - a * 0.045
-	_arm.add_child(_limb(ARM_FROM, cuff, 0.04, 0.033, cloth))
-	_arm.add_child(_limb(cuff - a * 0.01, WRIST_POS + a * 0.04, 0.023, 0.024, skin))
-
-	var fist: = MeshInstance3D.new()
-	var sm: = SphereMesh.new()
-	sm.radius = 0.5
-	sm.height = 1.0
-	fist.mesh = sm
-	fist.material_override = glove
-	var wb: = _wrist_xform().basis
-	fist.transform = Transform3D(wb * Basis.from_scale(Vector3(0.085, 0.05, 0.07)), WRIST_POS + a * 0.075)
-	_arm.add_child(fist)
-	for mi in _arm.find_children("*", "MeshInstance3D", true, false):
-		mi.layers = 2
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_arm.position = Vector3(0, -0.35, 0)
-	main.camera.add_child(_arm)
+func _player_skeleton() -> Skeleton3D:
+	var player: Node = main.player
+	if player and player.avatar and player.avatar.body:
+		return player.avatar.body.skeleton
+	return null
 
 
-func _limb(p0: Vector3, p1: Vector3, r0: float, r1: float, m: Material) -> MeshInstance3D:
-	var mi: = MeshInstance3D.new()
-	var cm: = CylinderMesh.new()
-	cm.height = p0.distance_to(p1)
-	cm.top_radius = r1
-	cm.bottom_radius = r0
-	cm.radial_segments = 14
-	mi.mesh = cm
-	mi.material_override = m
-	var y: = (p1 - p0).normalized()
-	var x: = y.cross(Vector3.FORWARD).normalized()
-	if x.length() < 0.1:
-		x = Vector3.RIGHT
-	mi.transform = Transform3D(Basis(x, y, x.cross(y)).orthonormalized(), (p0 + p1) * 0.5)
-	return mi
+func _ensure_wrist_attachment() -> BoneAttachment3D:
+	var sk: = _player_skeleton()
+	if sk == null:
+		return null
+	var existing: = sk.get_node_or_null("IntroWatch")
+	if existing is BoneAttachment3D:
+		return existing
+	var bone: = "RightHand"
+	if sk.find_bone(bone) < 0:
+		for candidate in ["mixamorig:RightHand", "mixamorig_RightHand"]:
+			if sk.find_bone(candidate) >= 0:
+				bone = candidate
+				break
+	var att: = BoneAttachment3D.new()
+	att.name = "IntroWatch"
+	att.bone_name = bone
+	sk.add_child(att)
+	return att
+
+
+func _drop_receive_pose() -> void:
+	var player: Node3D = main.player
+	if player and player.avatar and player.avatar.pose:
+		player.avatar.pose.watch_w = 0.0
+	if player and _phase != "watch":
+		player.visible = false
+	if _wrist_att and is_instance_valid(_wrist_att):
+		_wrist_att.queue_free()
+	_wrist_att = null
 
 
 func _place_watch() -> void :
-	if _watch == null:
+	if _watch == null or _watch_on != "fly":
 		return
-
-	var up: = smoothstep(0.0, 0.45, _watch_t) * (1.0 - smoothstep(WATCH_SECONDS - 0.45, WATCH_SECONDS, _watch_t))
-	if _arm:
-		_arm.position = Vector3(0, -0.35 * (1.0 - up), 0)
-	var wrist: Transform3D = _wrist_xform().translated(Vector3(0, -0.35 * (1.0 - up), 0))
-	if _watch_on == "fly":
-		var k: = smoothstep(0.0, 0.6, _watch_t)
-		var dst: Transform3D = main.camera.global_transform * wrist
-		_watch.global_transform = _watch_from.interpolate_with(dst, k)
-		if _watch_t >= 0.6:
-			_watch_on = "wrist"
-			_watch.get_parent().remove_child(_watch)
-			main.camera.add_child(_watch)
-	if _watch_on == "wrist":
-		_watch.transform = wrist
+	if _wrist_att == null:
+		return
+	var k: = smoothstep(0.15, 0.7, _watch_t)
+	var dst: Transform3D = _wrist_att.global_transform * WATCH_ON_WRIST
+	_watch.global_transform = _watch_from.interpolate_with(dst, k)
+	if _watch_t >= 0.7:
+		_watch.reparent(_wrist_att)
+		_watch.transform = WATCH_ON_WRIST
+		_watch.scale = Vector3(1.7, 1.7, 1.7)
+		_watch_on = "worn"
 
 
 func _tick_watch(delta: float) -> void :
@@ -474,13 +467,13 @@ func _tick_watch(delta: float) -> void :
 		_flash.color.a = 0.35 * (1.0 - smoothstep(1.1, 1.8, _watch_t)) * float(_watch_t >= 1.1)
 	if _watch_t >= WATCH_SECONDS:
 		_phase = "talk"
-		if _watch:
+		if _watch and is_instance_valid(_watch):
 			_watch.queue_free()
 			_watch = null
-		if _arm:
-			_arm.queue_free()
-			_arm = null
 		_watch_on = ""
+		_drop_receive_pose()
+		if main.has_method("_attach_wrist_watch"):
+			main._attach_wrist_watch()
 		_show("end")
 
 
@@ -513,8 +506,7 @@ func _cleanup() -> void :
 		_lamp.queue_free()
 	if _watch and is_instance_valid(_watch):
 		_watch.queue_free()
-	if _arm and is_instance_valid(_arm):
-		_arm.queue_free()
+	_drop_receive_pose()
 	var omj: = _omj()
 	if omj:
 		omj.set_talk("")
@@ -603,6 +595,23 @@ func _build_ui() -> void :
 	_choices.add_theme_constant_override("v_separation", 8)
 	v.add_child(_choices)
 	_layer.add_child(_panel)
+	_fit_panel()
+	if not get_viewport().size_changed.is_connected(_fit_panel):
+		get_viewport().size_changed.connect(_fit_panel)
+
+
+func _fit_panel() -> void:
+	var vp: = get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(412, 915)
+	if vp.x < 2.0 or _panel == null:
+		return
+	var w: = PortraitFit.story_width(vp)
+	_panel.offset_left = -w * 0.5
+	_panel.offset_right = w * 0.5
+	if _line:
+		PortraitFit.fit_wrapped(_line, vp, maxf(140.0, w - 40.0))
+		_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if _who:
+		_who.add_theme_font_size_override("font_size", maxi(14, PortraitFit.story_px(vp) - 8))
 
 
 func _make_button(text: String) -> Button:
@@ -622,9 +631,23 @@ func _make_button(text: String) -> Button:
 
 func _choice(text: String, cb: Callable) -> void :
 	var b: = _make_button(text)
-	b.pressed.connect(cb)
+	b.pressed.connect(func() -> void:
+		_gesture_player()
+		cb.call()
+	)
 	_choices.add_child(b)
 	_choices.columns = 1 if _choices.get_child_count() == 1 else 2
+
+
+func _gesture_player() -> void:
+	if main == null or main.player == null:
+		return
+	main.player.set_talk("talk")
+	var who: Node = main.player
+	get_tree().create_timer(2.4).timeout.connect(func() -> void:
+		if is_instance_valid(who):
+			who.set_talk("")
+	)
 
 
 func _clear_choices() -> void :

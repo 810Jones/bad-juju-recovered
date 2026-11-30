@@ -1,5 +1,6 @@
 class_name WatchHud
 extends Control
+# Draws the life bars, the objective title, and the player-name line.
 
 
 
@@ -29,6 +30,7 @@ var _hint_last: = ""
 var _hint_t: = 0.0
 var _weapon: Label
 var _party: Label
+var _clock: Label
 var _eat: Button
 var _heal: Button
 var _bag: Button
@@ -64,6 +66,10 @@ func setup(p_ui: Node, p_main: Node) -> void :
 	_weapon.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_weapon.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	add_child(_weapon)
+	_clock = _label(18, C_GLOW, true)
+	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_clock.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	add_child(_clock)
 	_party = _label(14, C_TEXT, false)
 	_party.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_party.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -281,11 +287,13 @@ func _layout() -> void :
 
 	var mm: Control = ui.minimap
 	if mm:
-		var r: = mm.get_global_rect()
-		_party.offset_right = - (sz.x - r.end.x)
-		_party.offset_left = _party.offset_right - 220.0
-		_party.offset_top = r.end.y + 6.0
-		_party.add_theme_font_size_override("font_size", 12 if _phone else 14)
+		place_name_under_map(sz)
+	if _clock:
+		_place_clock_near_map(sz, safe, portrait)
+	if portrait:
+		_weapon.visible = false
+	else:
+		_weapon.visible = true
 
 	var anchor_y: = sz.y - safe.end.y
 	var above: = 0.0
@@ -323,6 +331,8 @@ func _update_text(delta: float) -> void :
 		sub = str(_d.get("clock", ""))
 	_obj_title.text = title.to_upper()
 	_obj_sub.text = sub
+	if _clock:
+		_clock.text = str(_d.get("clock", ""))
 	var hint: = str(_d.get("hint", ""))
 	if hint != _hint_last:
 		_hint_last = hint
@@ -343,6 +353,59 @@ func _update_text(delta: float) -> void :
 	_heal.text = "Heal %d" % int(_d.get("medicine", 0))
 	_heal.disabled = int(_d.get("medicine", 0)) <= 0
 	_party.text = _party_text()
+
+
+
+# Park the time of day just beside the minimap, never on the disc.
+# Portrait: left of the map (and the settings gear if it is there) so the
+# title that sits under the map is left alone. Landscape: left of the map,
+# top-aligned.
+func _place_clock_near_map(sz: Vector2, safe: Rect2, portrait: bool) -> void:
+	_clock.add_theme_font_size_override("font_size", 14 if _phone else 16)
+	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_clock.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_clock.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	var mm: Control = ui.minimap
+	var clock_w: = 148.0 if not _phone else 128.0
+	if mm == null or not mm.visible:
+		_clock.offset_right = - (sz.x - safe.end.x) - 16.0
+		_clock.offset_left = _clock.offset_right - clock_w
+		_clock.offset_top = safe.position.y + 8.0
+		return
+	var map_w: = maxf(mm.size.x, mm.custom_minimum_size.x)
+	var right: = - mm.offset_right
+	var top: = mm.offset_top
+	var gap: = 8.0
+	var from_right: = right + map_w + gap
+	var gear = ui.get("settings_btn")
+	if portrait and gear is Control and gear.visible:
+		var gw: = maxf(gear.size.x, gear.custom_minimum_size.x)
+		from_right = - gear.offset_right + gw + gap
+	_clock.offset_right = - from_right
+	_clock.offset_left = _clock.offset_right - clock_w
+	_clock.offset_top = top + (6.0 if not portrait else 4.0)
+	# If the clock would run into the left safe edge, drop it under the map
+	# on the right instead. The watch title is already pushed below the map
+	# in portrait, so keep the clock on the map's right half.
+	var left_px: = sz.x + _clock.offset_left
+	if left_px < safe.position.x + 8.0:
+		_clock.offset_right = mm.offset_right
+		_clock.offset_left = mm.offset_right - map_w
+		_clock.offset_top = top + map_w + 4.0
+
+
+func place_name_under_map(sz: Vector2) -> void:
+	if _party == null:
+		return
+	var right: = 12.0
+	var map_h: = 112.0
+	_party.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_party.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_party.custom_minimum_size.x = minf(150.0, maxf(80.0, sz.x * 0.4))
+	_party.offset_right = -right
+	_party.offset_left = _party.offset_right - _party.custom_minimum_size.x
+	_party.offset_top = right + map_h + 8.0
+	_party.add_theme_font_size_override("font_size", 12 if _phone else 14)
 
 
 func _party_text() -> String:

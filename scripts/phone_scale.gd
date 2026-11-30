@@ -1,4 +1,5 @@
 extends Node
+# Picks the UI content size from the window so phones are not stuck on a 1280x720 layout.
 
 
 
@@ -43,8 +44,13 @@ static func target_content_size(window_px: Vector2, screen_scale: float, touch: 
 		return css_size
 	if css.x < MIN_CSS.x or css.y < MIN_CSS.y:
 		return BASE_SIZE
-	if css.x >= css.y and css.x < LANDSCAPE_MAX_CSS_WIDTH:
-		return css_size
+	if css.x >= css.y:
+		# Short landscape (phones, 19.5:9) keeps a 720-tall layout so menus are not clipped.
+		if css.y < 680.0:
+			var k: = 720.0 / css.y
+			return Vector2i(maxi(1280, roundi(css.x * k)), 720)
+		if css.x < LANDSCAPE_MAX_CSS_WIDTH or touch:
+			return css_size
 	if touch:
 		return css_size
 	return BASE_SIZE
@@ -71,18 +77,23 @@ func _apply() -> void :
 	var win: = get_tree().root
 	if win == null:
 		return
-
-
-	if win.content_scale_mode != Window.CONTENT_SCALE_MODE_CANVAS_ITEMS:
+	# One logical pixel per window pixel, expanded to the window, so portrait is not a cropped 16:9.
+	win.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	win.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+	if win.size.x < 2 or win.size.y < 2:
 		return
-	var mobile: = OS.has_feature("android") or OS.has_feature("ios")
-	var scale: = effective_scale(DisplayServer.screen_get_scale(), DisplayServer.screen_get_dpi(), mobile)
-
-	var touch: = DisplayServer.is_touchscreen_available() and (mobile or OS.has_feature("web"))
-	var want: = target_content_size(Vector2(win.size), scale, touch)
-	if want == win.content_scale_size:
-		applied_size = want
+	var px := Vector2(win.size)
+	var dpr := DisplayServer.screen_get_scale()
+	if dpr < 1.05:
+		dpr = 1.0
+	var css := px / dpr
+	var want := Vector2i(px)
+	# A phone framebuffer is CSS pixels times the device pixel ratio. Lay the UI out in CSS pixels
+	# so the loading screen stays large after the canvas resizes.
+	if dpr > 1.2 and css.x >= 280.0 and css.x <= 1400.0 and px.x > css.x * 1.35:
+		want = Vector2i(maxi(2, int(css.x)), maxi(2, int(css.y)))
+	if want == win.content_scale_size and applied_size == want:
 		return
 	applied_size = want
 	win.content_scale_size = want
-	print("phone_scale: window %s px, screen scale %.2f -> content_scale_size %s" % [str(win.size), scale, str(want)])
+	print("phone_scale: content_scale_size %s" % str(want))

@@ -1,5 +1,7 @@
 class_name GameUI
 extends CanvasLayer
+# Builds the HUD and menus in code, and emits a signal for each button.
+const _PortraitFit = preload("res://scripts/portrait_fit.gd")
 
 signal start_pressed
 signal look_step(field: String, dir: int)
@@ -117,7 +119,7 @@ const LOADING_TIPS: = [
 	"Search homes for supplies. Stay inside the green line.", 
 	"Eat before dark. An empty stomach costs health.", 
 	"Red rings on the ground warn of a heavy swing. Step out of them.", 
-	"The radio offers paid jobs from day 3.", 
+	"Night gas closes in after dark. Stay at camp or the spawn grove.", 
 	"Spitters attack from range. Close the distance or break line of sight.", 
 	"Every kill pays cash. Spend it on guns and ammo.", 
 ]
@@ -125,6 +127,8 @@ const LOADING_TIP_SECONDS: = 4.0
 
 const MENU_TITLE_SECONDS: = 1.4
 const MENU_TITLE_FADE: = 0.35
+# TODO: replace this invite if the server moves. An empty string hides the button.
+const DISCORD_URL: = "https://discord.gg/nprsw6rMVY"
 
 const TITLE_FONT_PATH: = "res://assets/fonts/Creepster-Regular.ttf"
 const C_PANEL: = Color(0.035, 0.065, 0.075, 0.96)
@@ -178,7 +182,7 @@ var sprint_btn: Button
 var fund_label: Label
 var outlook_panel: Control
 var outlook_label: Label
-var settings_tabs: TabContainer
+var settings_tabs: Control
 var layout_preview: Control
 var on_screen_pad: OnScreenPad
 var emote_wheel: Control
@@ -245,10 +249,25 @@ var rad_rect: ColorRect
 var _toast_tween: Tween
 var menu_panel: Control
 var play_btn: Button
+var town_bar: ProgressBar
+var opt_sliders: Dictionary = {}
+var opt_checks: Dictionary = {}
+var opt_readouts: Dictionary = {}
+var difficulty_setting_btns: Dictionary = {}
+var settings_show_tab: Callable = Callable()
+var tips_on: = true
+var subtitles_on: = true
+var fps_label: Label
+var subtitle_label: Label
+const TIP_FONT: = 22
 var resume_btn: Button
 var leaderboard_btn: Button
 var leaderboard_box: VBoxContainer
 var leaderboard_status: Label
+var leaderboard_rows: VBoxContainer
+var leaderboard_empty: Label
+var leaderboard_tabs: Dictionary = {}
+var _lb_tab: = "normal"
 var menu_backdrop: Control
 var _best_day: = 0
 var _best_nightmare: = 0
@@ -261,6 +280,7 @@ var join_password: LineEdit
 var single_btn: Button
 var multiplayer_btn: Button
 var quit_btn: Button
+var discord_btn: Button
 var quick_join_btn: Button
 
 
@@ -293,6 +313,7 @@ var dev_box: VBoxContainer
 var menu_screen: = "menu"
 var dev_menu: = false
 var coop_status: Label
+var join_retry_btn: Button
 var roster_panel: PanelContainer
 var roster_list: VBoxContainer
 var vote_panel: PanelContainer
@@ -338,6 +359,7 @@ var _title_splash_running: = false
 var vignette: TextureRect
 var sky: MenuSky
 var loading_panel: Control
+var boot_splash: TextureRect
 var loading_bar: ProgressBar
 var loading_tip: Label
 
@@ -575,6 +597,8 @@ func show_screen(which: String) -> void :
 	joystick.visible = which == "play" and touch
 	fire_btn.visible = which == "play" and touch
 	minimap.visible = which == "play"
+	if watch_hud and which != "play":
+		watch_hud.visible = false
 	weapon_bar.visible = which == "play"
 	_sync_touch_visibility(which, touch)
 	create_panel.visible = which == "create"
@@ -603,6 +627,8 @@ func show_screen(which: String) -> void :
 		_menu_shown = true
 		_fade_in_menu()
 	settings_panel.visible = which == "settings"
+	if discord_btn:
+		discord_btn.visible = DISCORD_URL != "" and which in ["menu", "confirm_new", "difficulty"]
 	if which == "settings" and settings_from != "play":
 		quit_run_btn.visible = false
 		(settings_back.get_meta("title") as Label).text = "Back"
@@ -613,6 +639,10 @@ func show_screen(which: String) -> void :
 		layout_play()
 	elif which == "create":
 		_layout_create_for(_create_view_size())
+	else:
+		var shown: = get_viewport().get_visible_rect().size if is_inside_tree() else Vector2.ZERO
+		if shown.x > 1.0:
+			_PortraitFit.apply(self, shown)
 
 
 
@@ -770,6 +800,18 @@ func render_settings(s: Dictionary, google_sub: String) -> void :
 		damage_btns[on].button_pressed = s.damage_numbers == on
 	for key in option_buttons:
 		option_buttons[key].set_pressed_no_signal(bool(s.get(key, false)))
+	if opt_sliders:
+		for key in opt_sliders:
+			opt_sliders[key].set_value_no_signal(float(s.get(key, opt_sliders[key].value)))
+	if opt_checks:
+		for key in opt_checks:
+			opt_checks[key].set_pressed_no_signal(bool(s.get(key, opt_checks[key].button_pressed)))
+	if opt_readouts:
+		for key in opt_readouts:
+			var shown: Variant = s.get(key, opt_sliders[key].value if opt_sliders.has(key) else 0)
+			opt_readouts[key].text = SettingsTabs.format_value(key, shown)
+	for key in difficulty_setting_btns:
+		difficulty_setting_btns[key].set_pressed_no_signal(str(s.get("difficulty", difficulty)) == key)
 	_sub(google_btn).text = google_sub
 	if menu_hint:
 		menu_hint.text = _menu_hint_text(_menu_layout_size)
@@ -781,7 +823,8 @@ func update_hud(d: Dictionary) -> void :
 	health_edge.visible = current == "play" and d.hp / maxf(1.0, d.get("max_hp", 100.0)) < 0.3
 	hud_title.text = d.title
 	goal_detail.text = "%s · %s" % [d.get("stage", ""), d.get("clock", "")]
-	hint_label.text = d.get("hint", "")
+	hint_label.text = d.get("hint", "") if tips_on else ""
+	hint_label.visible = tips_on
 	hint_label.modulate = Color("ff967d") if d.hp < 30 else Color.WHITE
 	radio_button.visible = d.get("radio_found", false) and d.get("jobs_open", true)
 	(fire_btn.get_meta("title") as Label).text = "Swing" if d.weapon == "melee" else "Fire"
@@ -851,7 +894,33 @@ func show_game_over(text: String) -> void :
 	game_over_text.text = text
 
 
+func set_fps(fps: float) -> void:
+	if fps_label == null and root:
+		fps_label = _label("", 14, C_ACCENT)
+		fps_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		fps_label.offset_left = 16
+		fps_label.offset_top = 8
+		fps_label.z_index = 40
+		root.add_child(fps_label)
+	if fps_label == null:
+		return
+	fps_label.visible = fps >= 0.0
+	if fps >= 0.0:
+		fps_label.text = "%d FPS" % int(fps)
+
+
 func toast(msg: String, color: = Color.WHITE) -> void :
+	if subtitle_label == null and root:
+		subtitle_label = _label("", 18, C_TEXT)
+		subtitle_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+		subtitle_label.offset_top = -72
+		subtitle_label.offset_bottom = -72
+		subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		subtitle_label.z_index = 40
+		root.add_child(subtitle_label)
+	if subtitle_label:
+		subtitle_label.visible = subtitles_on
+		subtitle_label.text = msg if subtitles_on else ""
 	toast_label.text = msg
 	toast_label.self_modulate = color
 	if _toast_tween:
@@ -1378,6 +1447,7 @@ func _build_touch_controls() -> void :
 	minimap.offset_right = -12
 	minimap.offset_top = 12
 	root.add_child(minimap)
+	minimap.visible = false
 
 
 func _build_create_panel() -> void :
@@ -1545,9 +1615,84 @@ func _look_row(field: String, title: String) -> Control:
 
 
 func set_loading(_step: String, frac: float) -> void :
-	loading_bar.value = frac
+	if loading_bar:
+		loading_bar.value = frac
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("if (window.bjSetProgress) { window.bjSetProgress(%s); }" % snapped(frac, 0.01), true)
 
 
+
+
+func _ensure_boot_splash() -> void :
+	if boot_splash != null or loading_panel == null:
+		return
+	boot_splash = TextureRect.new()
+	boot_splash.name = "BootSplash"
+	boot_splash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	boot_splash.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	boot_splash.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	boot_splash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if ResourceLoader.exists("res://assets/ui/splash.png"):
+		boot_splash.texture = load("res://assets/ui/splash.png")
+	loading_panel.add_child(boot_splash)
+	loading_panel.move_child(boot_splash, 1)
+
+
+func show_boot_title() -> void :
+	# On web the HTML #bj-title card holds the 5s Bad Juju beat.
+	if OS.has_feature("web"):
+		if loading_panel:
+			loading_panel.visible = false
+		return
+	if loading_panel == null:
+		return
+	_ensure_boot_splash()
+	loading_panel.visible = true
+	if loading_zombie_rect:
+		loading_zombie_rect.visible = false
+	if loading_tip:
+		loading_tip.visible = false
+	if loading_bar:
+		loading_bar.visible = false
+	if loading_place_box:
+		loading_place_box.visible = false
+	if boot_splash:
+		boot_splash.visible = true
+
+
+func show_boot_bar() -> void :
+	# After the 5s Bad Juju title: walker + tips + bar. No second title, no extra splash.
+	if OS.has_feature("web"):
+		if loading_panel:
+			loading_panel.visible = false
+		JavaScriptBridge.eval("if (window.bjShowBar) { window.bjShowBar(); }", true)
+		return
+	if loading_panel == null:
+		return
+	loading_panel.visible = true
+	if boot_splash:
+		boot_splash.visible = false
+	if loading_zombie_rect:
+		loading_zombie_rect.visible = true
+	if loading_tip:
+		loading_tip.visible = true
+	if loading_bar:
+		loading_bar.visible = true
+	if loading_place_box:
+		loading_place_box.visible = false
+
+
+func hide_boot() -> void :
+	if boot_splash:
+		boot_splash.visible = false
+	if loading_panel:
+		loading_panel.visible = false
+	if loading_zombie_rect:
+		loading_zombie_rect.visible = true
+	if loading_tip:
+		loading_tip.visible = true
+	if loading_bar:
+		loading_bar.visible = true
 
 
 func place_loading_under(_feet: Vector2) -> void :
@@ -1620,7 +1765,7 @@ func _build_loading() -> void :
 	loading_bar.add_theme_stylebox_override("background", bg)
 	loading_bar.add_theme_stylebox_override("fill", fill)
 	box.add_child(loading_bar)
-	loading_tip = _label(LOADING_TIPS[_tip_index], 16, C_TEXT)
+	loading_tip = _label(LOADING_TIPS[_tip_index], TIP_FONT, C_TEXT)
 	loading_tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	loading_tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	loading_tip.custom_minimum_size.x = 320
@@ -1657,6 +1802,11 @@ func _build_loading() -> void :
 	add_child(loading_layer)
 	loading_layer.add_child(loading_panel)
 
+
+
+func _process(_delta: float) -> void:
+	if loading_panel and loading_panel.visible:
+		_step_loader_zombie()
 
 
 func _step_loader_zombie() -> void :
@@ -1792,6 +1942,7 @@ func _build_menu() -> void :
 	hint.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	v.add_child(hint)
 	var gap: = Control.new()
+	gap.name = "MenuGap"
 	gap.custom_minimum_size.y = 26
 	v.add_child(gap)
 	play_btn = _menu_button("Campaign", "")
@@ -1830,20 +1981,28 @@ func _build_menu() -> void :
 	over_btn.pressed.connect( func(): new_game_pressed.emit())
 	over_btn.visible = false
 	multiplayer_btn = _menu_button("Multiplayer", "")
-	multiplayer_btn.pressed.connect( func(): show_menu_screen("multiplayer"))
-	_style_menu_filled(multiplayer_btn, false)
+	multiplayer_btn.visible = false
+	multiplayer_btn.disabled = true
+	# In-world coming soon lives on the camp notice board, not a grayed-out button.
 	quit_btn = _menu_button("Quit", "")
 	quit_btn.pressed.connect( func(): get_tree().quit())
-	quit_btn.visible = OS.has_feature("pc")
+	quit_btn.visible = false
 	_style_menu_filled(quit_btn, false)
 	main_box = VBoxContainer.new()
 	main_box.add_theme_constant_override("separation", 8)
 	main_box.add_child(resume_btn)
 	main_box.add_child(play_btn)
 	main_box.add_child(over_btn)
-	main_box.add_child(multiplayer_btn)
 	main_box.add_child(quit_btn)
 	v.add_child(main_box)
+	town_bar = ProgressBar.new()
+	town_bar.name = "TownLoad"
+	town_bar.custom_minimum_size = Vector2(260, 8)
+	town_bar.max_value = 1.0
+	town_bar.value = 0.0
+	town_bar.show_percentage = false
+	town_bar.visible = false
+	v.add_child(town_bar)
 	quick_join_btn = _menu_button("Quick Join", "Play on the live server")
 	quick_join_btn.custom_minimum_size = Vector2(0, 72)
 	(quick_join_btn.get_meta("title") as Label).add_theme_font_size_override("font_size", 24)
@@ -1856,6 +2015,8 @@ func _build_menu() -> void :
 	leaderboard_btn.custom_minimum_size = Vector2(0, 72)
 	(leaderboard_btn.get_meta("title") as Label).add_theme_font_size_override("font_size", 24)
 	leaderboard_btn.pressed.connect( func(): show_menu_screen("leaderboard"))
+	_style_menu_filled(leaderboard_btn, false)
+	main_box.add_child(leaderboard_btn)
 	multiplayer_back_btn = _menu_button("Back", "")
 	multiplayer_back_btn.custom_minimum_size = Vector2(0, 72)
 	(multiplayer_back_btn.get_meta("title") as Label).add_theme_font_size_override("font_size", 24)
@@ -1872,7 +2033,6 @@ func _build_menu() -> void :
 	multiplayer_box.add_child(multiplayer_heading)
 	multiplayer_box.add_child(quick_join_btn)
 	multiplayer_box.add_child(private_btn)
-	multiplayer_box.add_child(leaderboard_btn)
 	multiplayer_box.add_child(multiplayer_back_btn)
 	v.add_child(multiplayer_box)
 	leaderboard_box = VBoxContainer.new()
@@ -1881,14 +2041,43 @@ func _build_menu() -> void :
 	var lb_title: = _label("Leaderboard", 28, C_ACCENT)
 	lb_title.add_theme_constant_override("outline_size", 8)
 	leaderboard_box.add_child(lb_title)
-	leaderboard_status = _label("", 18, C_TEXT)
-	leaderboard_status.add_theme_constant_override("outline_size", 5)
-	leaderboard_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var tabs: = HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 6)
+	leaderboard_box.add_child(tabs)
+	for diff in NightBoard.DIFFICULTIES:
+		var tab: = Button.new()
+		tab.text = str(NightBoard.LABELS[diff])
+		tab.focus_mode = Control.FOCUS_NONE
+		tab.toggle_mode = true
+		tab.custom_minimum_size = Vector2(0, 36)
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var pick: String = diff
+		tab.pressed.connect(func():
+			_lb_tab = pick
+			_refresh_leaderboard()
+		)
+		tabs.add_child(tab)
+		leaderboard_tabs[diff] = tab
+	var scroll: = ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size = Vector2(0, 220)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	leaderboard_rows = VBoxContainer.new()
+	leaderboard_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	leaderboard_rows.add_theme_constant_override("separation", 4)
+	scroll.add_child(leaderboard_rows)
+	leaderboard_box.add_child(scroll)
+	leaderboard_empty = _label("No runs yet", 18, C_TEXT)
+	leaderboard_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	leaderboard_empty.visible = false
+	leaderboard_box.add_child(leaderboard_empty)
+	leaderboard_status = _label("", 14, C_MUTED)
+	leaderboard_status.visible = false
 	leaderboard_box.add_child(leaderboard_status)
 	var lb_back: = _menu_button("Back", "")
 	lb_back.custom_minimum_size = Vector2(0, 72)
 	(lb_back.get_meta("title") as Label).add_theme_font_size_override("font_size", 24)
-	lb_back.pressed.connect( func(): show_menu_screen("multiplayer"))
+	lb_back.pressed.connect( func(): show_menu_screen("menu"))
 	leaderboard_box.add_child(lb_back)
 	v.add_child(leaderboard_box)
 	private_create_btn = _menu_button("Create Room", "Get a short room code")
@@ -2001,9 +2190,18 @@ func _build_menu() -> void :
 	dev_box.add_child(session_browser)
 	v.add_child(dev_box)
 	coop_status = _label("", 15, C_MUTED)
+	coop_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	coop_status.custom_minimum_size.x = 280
 	coop_status.add_theme_constant_override("outline_size", 5)
 	coop_status.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	v.add_child(coop_status)
+	multiplayer_box.add_child(coop_status)
+	join_retry_btn = _menu_button("Retry", "Try the game server again")
+	join_retry_btn.visible = false
+	join_retry_btn.pressed.connect(func():
+		join_retry_btn.visible = false
+		quick_join_pressed.emit()
+	)
+	multiplayer_box.add_child(join_retry_btn)
 	var vp: = get_viewport()
 	if vp and not vp.size_changed.is_connected(_layout_menu):
 		vp.size_changed.connect(_layout_menu)
@@ -2021,6 +2219,7 @@ func _build_menu() -> void :
 	settings_btn.modulate = Color(1, 1, 1, 0.85)
 	settings_btn.pressed.connect(_on_settings_btn)
 	root.add_child(settings_btn)
+	_build_discord()
 	root.add_child(menu_panel)
 	root.add_child(menu_splash_bg)
 	root.add_child(menu_splash)
@@ -2085,7 +2284,14 @@ func _menu_box(lit: bool) -> StyleBoxFlat:
 
 
 func _fade_in_menu() -> void :
-	_play_title_splash()
+	var vp: = get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1280, 720)
+	# Boot already held Bad Juju for 5s. Do not play a second title splash.
+	_end_title_splash()
+	if vp.y > vp.x or vp.x < 520.0:
+		for c in menu_panel.get_children():
+			if c is CanvasItem:
+				(c as CanvasItem).modulate.a = 1.0
+		return
 	var items: = menu_panel.get_children()
 	var delay: = MENU_TITLE_SECONDS * 0.75
 	for c in items:
@@ -2166,7 +2372,7 @@ func _build_settings() -> void :
 	music_slider = _slider( func(x): setting_changed.emit("music", x))
 	v.add_child(music_slider)
 	v.add_child(_header("Controls"))
-	var mode_row: = HBoxContainer.new()
+	var mode_row: = VBoxContainer.new()
 	mode_row.add_theme_constant_override("separation", 8)
 	for spec in [["auto", "Auto"], ["touch", "Touch"], ["kbm", "Keyboard & mouse"]]:
 		var b: = _button(spec[1])
@@ -2267,6 +2473,8 @@ func _build_settings() -> void :
 	restore_backup_status = _label("", 14)
 	restore_backup_status.name = "RestoreLastBackupStatus"
 	v.add_child(restore_backup_status)
+	v.add_child(_header("Credits"))
+	v.add_child(_credits_list())
 	v.add_child(_header("Legal"))
 	var g: = _grid()
 	var privacy: = _button("Privacy policy")
@@ -2292,6 +2500,12 @@ func _build_settings() -> void :
 
 
 
+# The loading screen covers the menu until the town is ready, so these buttons stay usable.
+func set_town_load(_frac: float, _ready: bool) -> void:
+	if town_bar:
+		town_bar.visible = false
+
+
 func _on_play_pressed() -> void :
 	new_game_pressed.emit()
 
@@ -2302,11 +2516,71 @@ func _on_resume_pressed() -> void :
 
 
 func _refresh_leaderboard() -> void :
-	if leaderboard_status == null:
+	if leaderboard_rows == null:
 		return
-	var night: = "Best night: %d" % _best_day if _best_day > 0 else "No nights recorded yet"
-	var nightm: = "Best nightmare: %d" % _best_nightmare if _best_nightmare > 0 else "No nightmare run yet"
-	leaderboard_status.text = "%s\n%s\nScores also go to Google Play when you are signed in on Android." % [night, nightm]
+	for diff in leaderboard_tabs:
+		var tab: Button = leaderboard_tabs[diff]
+		var on: bool = str(diff) == _lb_tab
+		tab.set_pressed_no_signal(on)
+		_style_lb_tab(tab, on)
+	for c in leaderboard_rows.get_children():
+		c.queue_free()
+	var sample: = OS.get_environment("BJ_LB_SAMPLE") == "1"
+	var ranked: Array = NightBoard.rows_for(_lb_tab, sample)
+	leaderboard_empty.visible = ranked.is_empty()
+	if ranked.is_empty():
+		return
+	leaderboard_rows.add_child(_lb_row("Rank", "Player", "Nights", "Date", true, false))
+	for row in ranked:
+		leaderboard_rows.add_child(_lb_row(str(row.get("rank", "")), str(row.get("name", "")), str(row.get("nights", 0)), str(row.get("date", "")), false, bool(row.get("local", false))))
+
+
+func _style_lb_tab(tab: Button, on: bool) -> void:
+	var s: = StyleBoxFlat.new()
+	s.bg_color = Color(C_ACCENT.r, C_ACCENT.g, C_ACCENT.b, 0.85) if on else Color(C_BTN.r, C_BTN.g, C_BTN.b, 0.55)
+	s.border_color = C_ACCENT
+	s.set_border_width_all(1)
+	s.set_corner_radius_all(6)
+	s.set_content_margin_all(4)
+	tab.add_theme_stylebox_override("normal", s)
+	tab.add_theme_stylebox_override("hover", s)
+	tab.add_theme_stylebox_override("pressed", s)
+	tab.add_theme_color_override("font_color", Color("1a1209") if on else C_TEXT)
+
+
+func _lb_row(rank: String, who: String, nights: String, date: String, header: bool, mine: bool) -> Control:
+	var row: = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	var plate: = StyleBoxFlat.new()
+	if header:
+		plate.bg_color = Color(0, 0, 0, 0)
+	elif mine:
+		plate.bg_color = Color(C_ACCENT.r, C_ACCENT.g, C_ACCENT.b, 0.45)
+	else:
+		plate.bg_color = Color(C_BTN.r, C_BTN.g, C_BTN.b, 0.55)
+	plate.set_content_margin_all(6)
+	plate.set_corner_radius_all(6)
+	var panel: = PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.add_theme_stylebox_override("panel", plate)
+	var inner: = HBoxContainer.new()
+	inner.add_theme_constant_override("separation", 6)
+	panel.add_child(inner)
+	row.add_child(panel)
+	var specs: Array = [[rank, 36], [who, 0], [nights, 52], [date, 86]]
+	for spec in specs:
+		var lab: = Label.new()
+		lab.text = str(spec[0])
+		lab.add_theme_font_size_override("font_size", 13 if header else 15)
+		lab.add_theme_color_override("font_color", C_MUTED if header else (Color("1a1209") if mine else C_TEXT))
+		lab.clip_text = true
+		lab.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		if int(spec[1]) == 0:
+			lab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		else:
+			lab.custom_minimum_size.x = float(spec[1])
+		inner.add_child(lab)
+	return row
 
 
 func _on_settings_btn() -> void :
@@ -2337,8 +2611,17 @@ func open_settings(from: String) -> void :
 
 func apply_options(settings: Dictionary) -> void :
 	reduced_flash = bool(settings.get("reduced_flash", false))
+	tips_on = bool(settings.get("tips", true))
+	subtitles_on = bool(settings.get("subtitles", true))
+	if subtitle_label:
+		subtitle_label.visible = subtitles_on
+	var touch_scale: = float(settings.get("touch_scale", 1.0))
+	var touch_opacity: = float(settings.get("touch_opacity", 1.0))
 	var touch: = Platform.wants_touch(settings)
 	touch_controls = touch
+	if joystick:
+		joystick.deadzone = clampf(float(settings.get("stick_deadzone", 0.12)), 0.0, 0.45)
+		joystick.modulate.a = touch_opacity
 	if current == "play":
 		if joystick:
 			joystick.visible = touch
@@ -2348,6 +2631,11 @@ func apply_options(settings: Dictionary) -> void :
 	if settings.has("touch_layout") and typeof(settings.touch_layout) == TYPE_DICTIONARY:
 		touch_layout = settings.touch_layout
 	layout_play()
+	for key in ["chat_btn", "craft_btn", "ping_btn", "stakes_btn", "jump_btn", "crouch_btn", "emote_btn", "sprint_btn", "fire_btn", "interact_btn"]:
+		var pad = get(key)
+		if pad is Control:
+			(pad as Control).modulate.a = touch_opacity
+			(pad as Control).scale = Vector2(touch_scale, touch_scale)
 	if menu_hint:
 		menu_hint.text = _menu_hint_text(_menu_layout_size)
 	var left: = bool(settings.get("left_handed", false))
@@ -3048,7 +3336,13 @@ func _set_difficulty(d: String) -> void :
 
 func set_coop_status(text: String) -> void :
 	if coop_status:
-		coop_status.text = text
+		var shown: = text
+		if text.begins_with("Joining "):
+			shown = "Joining the game server..."
+		coop_status.text = shown
+	if join_retry_btn:
+		var failed: = text.begins_with("Could not") or text.begins_with("No host") or text.begins_with("The game server")
+		join_retry_btn.visible = failed
 
 
 
@@ -3123,6 +3417,8 @@ func submit_favorite(public_id: String, favored: bool) -> void :
 
 
 func show_menu_screen(which: String) -> void :
+	if which in ["multiplayer", "private", "private_create", "private_join"]:
+		which = "menu"
 	menu_screen = which
 
 	show_screen("menu")
@@ -3141,37 +3437,122 @@ func _apply_menu_boxes() -> void :
 	if menu_hint:
 		menu_hint.visible = false
 	if multiplayer_box:
-		multiplayer_box.visible = which == "multiplayer"
+		multiplayer_box.visible = false
 	if leaderboard_box:
 		leaderboard_box.visible = which == "leaderboard"
 	if which == "leaderboard":
 		_refresh_leaderboard()
 	if private_box:
-		private_box.visible = which == "private"
+		private_box.visible = false
 	if private_create_box:
-		private_create_box.visible = which == "private_create"
+		private_create_box.visible = false
 	if private_join_box:
-		private_join_box.visible = which == "private_join"
+		private_join_box.visible = false
 	if dev_box:
 		dev_box.visible = dev_menu and which == "menu"
 	if host_btn:
-		host_btn.visible = dev_menu
+		host_btn.visible = false
 	if host_lan_btn:
-		host_lan_btn.visible = dev_menu
+		host_lan_btn.visible = false
 	if join_ip:
-		join_ip.visible = dev_menu
+		join_ip.visible = false
 	if join_password:
-		join_password.visible = dev_menu
+		join_password.visible = false
 	if join_btn:
-		join_btn.visible = dev_menu
+		join_btn.visible = false
 	if session_browser:
-		session_browser.visible = dev_menu
+		session_browser.visible = false
 	if over_btn:
 		over_btn.visible = false
 	if resume_btn:
 		resume_btn.visible = _has_save and which == "menu"
 	if quit_btn:
-		quit_btn.visible = OS.has_feature("pc") and which == "menu"
+		quit_btn.visible = false
+	if discord_btn:
+		discord_btn.visible = DISCORD_URL != "" and which in ["menu", "confirm_new", "difficulty"]
+
+
+func _hide_play_chrome() -> void:
+	if minimap:
+		minimap.visible = false
+	if watch_hud:
+		watch_hud.visible = false
+	if weapon_bar and current != "play":
+		weapon_bar.visible = false
+	if fire_btn and current != "play":
+		fire_btn.visible = false
+	if joystick and current != "play":
+		joystick.visible = false
+	if hud and current != "play":
+		hud.visible = false
+	if field_tray and current != "play":
+		field_tray.visible = false
+
+
+func _quit_on_menu(_which: String) -> bool:
+	return false
+
+
+func _open_discord() -> void:
+	if DISCORD_URL == "":
+		return
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.open('%s', '_blank', 'noopener')" % DISCORD_URL)
+		return
+	OS.shell_open(DISCORD_URL)
+
+
+func _build_discord() -> void:
+	discord_btn = Button.new()
+	discord_btn.name = "DiscordButton"
+	discord_btn.text = "Discord"
+	discord_btn.focus_mode = Control.FOCUS_NONE
+	discord_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	discord_btn.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	discord_btn.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	discord_btn.custom_minimum_size = Vector2(112, 36)
+	discord_btn.offset_left = -128
+	discord_btn.offset_top = -52
+	discord_btn.offset_right = -16
+	discord_btn.offset_bottom = -16
+	var plate: = StyleBoxFlat.new()
+	plate.bg_color = Color("5865F2")
+	plate.set_corner_radius_all(8)
+	plate.set_content_margin_all(6)
+	discord_btn.add_theme_stylebox_override("normal", plate)
+	discord_btn.add_theme_stylebox_override("hover", plate)
+	discord_btn.add_theme_stylebox_override("pressed", plate)
+	discord_btn.add_theme_color_override("font_color", Color.WHITE)
+	discord_btn.add_theme_font_size_override("font_size", 15)
+	discord_btn.pressed.connect(_open_discord)
+	discord_btn.visible = DISCORD_URL != ""
+	root.add_child(discord_btn)
+
+
+func _credits_list() -> Control:
+	var box: = VBoxContainer.new()
+	box.name = "CreditsList"
+	box.add_theme_constant_override("separation", 10)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://credits.json"))
+	if typeof(parsed) != TYPE_ARRAY:
+		box.add_child(_label("Credits file missing.", 14))
+		return box
+	for entry in parsed:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var asset: = _label(str(entry.get("asset", "")), 16, C_TEXT)
+		asset.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(asset)
+		var meta: = _label("%s · %s" % [str(entry.get("author", "")), str(entry.get("license", ""))], 14, C_MUTED)
+		meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(meta)
+		var link: = str(entry.get("link", ""))
+		if link != "":
+			var link_lab: = _label(link, 13, C_ACCENT)
+			link_lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			box.add_child(link_lab)
+	return box
 
 
 func default_focus() -> Control:
@@ -3227,6 +3608,51 @@ func show_room_error(text: String) -> void :
 		show_menu_screen("private_join")
 
 
+func _content_safe(sz: Vector2) -> Rect2:
+	var win: = Vector2(DisplayServer.window_get_size())
+	var area: = DisplayServer.get_display_safe_area()
+	if win.x < 2.0 or area.size.x < 2.0:
+		return Rect2(Vector2.ZERO, sz)
+	if absf(area.size.x - sz.x) < 4.0 and absf(area.size.y - sz.y) < 4.0:
+		return area
+	var sx: = sz.x / win.x
+	var sy: = sz.y / win.y
+	return Rect2(area.position.x * sx, area.position.y * sy, area.size.x * sx, area.size.y * sy)
+
+
+func _fit_loading(sz: Vector2, safe: Rect2) -> void:
+	if loading_tip:
+		loading_tip.add_theme_font_size_override("font_size", TIP_FONT)
+		loading_tip.custom_minimum_size.x = minf(420.0, maxf(180.0, sz.x - safe.position.x - (sz.x - safe.end.x) - 48.0))
+	if loading_box:
+		loading_box.offset_left = -loading_tip.custom_minimum_size.x * 0.5 if loading_tip else -160.0
+
+
+func _fit_settings_panel(sz: Vector2, safe: Rect2) -> void:
+	if settings_panel == null:
+		return
+	var right: = maxf(12.0, sz.x - safe.end.x + 8.0)
+	var top: = maxf(8.0, safe.position.y + 8.0)
+	var bottom: = maxf(8.0, sz.y - safe.end.y + 8.0)
+	var w: = minf(360.0, maxf(220.0, sz.x - safe.position.x - right - 24.0))
+	settings_panel.offset_right = -right
+	settings_panel.offset_left = -right - w
+	settings_panel.offset_top = top
+	settings_panel.offset_bottom = -bottom
+
+
+func _fit_shop_mission(sz: Vector2, safe: Rect2) -> void:
+	var host: = get_parent()
+	if host == null:
+		return
+	var shop = host.get("shop_ui")
+	if shop and shop.has_method("fit_safe"):
+		shop.fit_safe(sz, safe)
+	var mission = host.get("mission_ui")
+	if mission and mission.has_method("fit_safe"):
+		mission.fit_safe(sz, safe)
+
+
 func _layout_menu() -> void :
 	var sz: = Vector2(1280, 720)
 	var vp: = get_viewport()
@@ -3241,15 +3667,21 @@ func _layout_menu() -> void :
 func layout_menu_for(sz: Vector2) -> void :
 	if menu_panel == null:
 		return
+	_hide_play_chrome()
 	var portrait: = sz.y > sz.x
-	var small: = sz.x < 700 or sz.y < 520
-	var margin: = 48.0 if portrait else (24.0 if small else 160.0)
+	var small: = sz.x < 700 or sz.y < 520 or sz.x > sz.y * 1.85
+	var safe: = _content_safe(sz)
+	var margin: = maxf(safe.position.x + 16.0, 36.0 if portrait or small else 72.0)
 	menu_panel.offset_left = margin
+	_fit_loading(sz, safe)
+	_fit_settings_panel(sz, safe)
 	var want_w: = (sz.x - 2.0 * margin) if portrait else 400.0
 	menu_panel.custom_minimum_size.x = minf(want_w, maxf(260.0, sz.x - 48.0))
-	if menu_title:
-		menu_title.add_theme_font_size_override("font_size", 250 if portrait else (96 if small else 190))
-		menu_title.add_theme_constant_override("line_spacing", -60 if portrait else (-20 if small else -46))
+	if menu_title and not portrait:
+		menu_title.add_theme_font_size_override("font_size", 96 if small else 190)
+		menu_title.add_theme_constant_override("line_spacing", -20 if small else -46)
+	elif menu_title:
+		menu_title.add_theme_constant_override("line_spacing", 0)
 	var metrics: = button_metrics(sz)
 	var btn_h: float = float(metrics.get("menu_h", metrics.h))
 	var other_fs: int = int(metrics.get("menu_fs", metrics.fs))
@@ -3310,6 +3742,11 @@ func layout_menu_for(sz: Vector2) -> void :
 	_layout_input_choice(sz, use_safe)
 	_layout_create_for(sz)
 	preload("res://scripts/landscape_layout.gd").fit_menu(self, sz)
+	if quit_btn:
+		quit_btn.visible = false
+	if leaderboard_btn:
+		_style_menu_filled(leaderboard_btn, false)
+	_PortraitFit.apply(self, sz)
 
 
 func _unhandled_input(event: InputEvent) -> void :
@@ -3326,12 +3763,16 @@ func layout_play() -> void :
 	var vp: = get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1280, 720)
 	if vp.x <= 0.0:
 		vp = Vector2(1280, 720)
-	var safe: = DisplayServer.get_display_safe_area()
-	if safe.size.x <= 1.0 or safe.size.y <= 1.0:
-		safe = Rect2(Vector2.ZERO, vp)
+	var safe: = _content_safe(vp)
 	TouchHud.apply_safe_area(self, vp, safe)
+	_fit_loading(vp, safe)
+	_fit_settings_panel(vp, safe)
+	_fit_shop_mission(vp, safe)
 	place_top_right()
 	_layout_hud_chrome(vp, safe)
+	_PortraitFit.apply(self, vp)
+	if current != "play":
+		_hide_play_chrome()
 
 
 func layout_for_test(view_size: Vector2, safe: Rect2) -> void :

@@ -25,7 +25,7 @@ const FOOTPRINTS: = {"east_road": [Vector3(-158, 0, -3), Vector3(-158, 0, 3), Ve
 
 var game: Node
 var board: Node3D
-var notice_lines: Array = ["CAMP NOTICES", "Jobs are posted here."]
+var notice_lines: Array = ["THE WATCH IS QUIET", "No other survivors on this frequency.", "Co-op — coming soon."]
 var dressing: Node3D
 var _label: Label3D
 var _lv_key: = ""
@@ -92,12 +92,14 @@ func _pads(root: Node3D, spawn: Vector3) -> void :
 		xf.append(Transform3D(Basis(), p + Vector3(0, PAD_Y / 2, 0)))
 	var mm: = EnvAssets.multi(root, pad, xf, "CoverSockets", EnvAssets.NEAR)
 	mm.add_to_group("env_cover_sockets")
-	var foot: = EnvAssets.box(Vector3(1.4, 0.02, 0.5), Color("5a4a36"))
-	var fx: Array = []
-	for p in footprint_points():
-		fx.append(Transform3D(Basis(), p + Vector3(0, PAD_Y / 2, 0)))
-	var fm: = EnvAssets.multi(root, foot, fx, "DefenseFootprints", EnvAssets.NEAR)
-	fm.add_to_group("env_defense_footprints")
+	# Town-road defense pads sit outside the sealed forest. Skip them.
+	if game and game.get("world") and not bool(game.world.get_meta("forest_only", true)):
+		var foot: = EnvAssets.box(Vector3(1.4, 0.02, 0.5), Color("5a4a36"))
+		var fx: Array = []
+		for p in footprint_points():
+			fx.append(Transform3D(Basis(), p + Vector3(0, PAD_Y / 2, 0)))
+		var fm: = EnvAssets.multi(root, foot, fx, "DefenseFootprints", EnvAssets.NEAR)
+		fm.add_to_group("env_defense_footprints")
 
 
 func bench_socket() -> Vector3:
@@ -131,17 +133,19 @@ func _board(at: Vector3) -> Node3D:
 		var ra: = radio.get_aabb()
 		root.add_child(EnvAssets.instance("", radio, EnvDressing.stand(radio, Vector3(1.2, 0, 0.3), 0.0, 0.35 / maxf(ra.size.y, 0.01)), EnvAssets.NEAR))
 	_label = Label3D.new()
-	_label.name = "NoticeText"
-	_label.font_size = 28
+	_label.name = "ComingSoonText"
+	_label.font_size = 36
 	_label.pixel_size = 0.006
-	_label.outline_size = 4
-	_label.modulate = Color("2a2218")
-	_label.outline_modulate = Color("d8d0b8")
+	_label.outline_size = 6
+	_label.modulate = Color("7dffb0")
+	_label.outline_modulate = Color("0a1a12")
 	_label.position = Vector3(0, 1.62, 0.06)
-	_label.width = 300
+	_label.width = 320
 	_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	root.add_child(_label)
 	_label.text = "\n".join(notice_lines)
+	root.set_meta("coming_soon", true)
+	root.name = "ComingSoonBoard"
 	return root
 
 

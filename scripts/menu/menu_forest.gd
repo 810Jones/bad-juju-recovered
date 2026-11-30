@@ -72,6 +72,48 @@ static func in_swamp_cone(q: Vector2, ce2: Vector2, vd2: Vector2, reach: float) 
 	return d < reach and d > 0.01 and r.normalized().dot(vd2) > 0.42
 
 
+# Drop pine-grid and bush instances sitting in the menu lens. The grid is a MultiMesh, so near copies are rebuilt without those transforms.
+static func clear_near(world: Node3D, eye: Vector3, radius: float) -> void:
+	if world == null:
+		return
+	_cull_lens(world, eye, radius * radius)
+
+
+static func _cull_lens(n: Node, eye: Vector3, r2: float) -> void:
+	if n is Zombie:
+		return
+	if n is MultiMeshInstance3D:
+		var mmi: = n as MultiMeshInstance3D
+		var mm: = mmi.multimesh
+		if mm and mm.instance_count > 0:
+			var keep: Array[Transform3D] = []
+			var changed: = false
+			for i in mm.instance_count:
+				var xf: = mm.get_instance_transform(i)
+				var gp: Vector3 = mmi.global_transform * xf.origin
+				var d: = Vector2(gp.x - eye.x, gp.z - eye.z)
+				if d.length_squared() < r2:
+					changed = true
+				else:
+					keep.append(xf)
+			if changed:
+				var next: = MultiMesh.new()
+				next.transform_format = MultiMesh.TRANSFORM_3D
+				next.mesh = mm.mesh
+				next.instance_count = keep.size()
+				for i in keep.size():
+					next.set_instance_transform(i, keep[i])
+				mmi.multimesh = next
+	elif n is MeshInstance3D:
+		var mi: = n as MeshInstance3D
+		var gp: Vector3 = mi.global_position
+		var box: = mi.get_aabb().size
+		if box.x < 24.0 and box.z < 24.0 and Vector2(gp.x - eye.x, gp.z - eye.z).length_squared() < r2:
+			mi.visible = false
+	for c in n.get_children():
+		_cull_lens(c, eye, r2)
+
+
 static func build(root: Node3D, eye: Vector3, fwd: Vector3, right: Vector3, lane_end: Vector3, camp: Vector3, low: bool) -> Dictionary:
 	var key: = "low" if low else "high"
 	var rng: = RandomNumberGenerator.new()
@@ -94,7 +136,7 @@ static func build(root: Node3D, eye: Vector3, fwd: Vector3, right: Vector3, lane
 	var tries: = 0
 	while firs.size() < int(FIRS[key]) and tries < 9000:
 		tries += 1
-		var d: = rng.randf_range(4.0, 72.0)
+		var d: = rng.randf_range(22.0, 72.0)
 		var side: = rng.randf_range(-1.0, 1.0)
 		var p: = e + fwd * d + right * side * (4.0 + d * 0.95)
 		var q: = Vector2(p.x, p.z)
@@ -141,7 +183,7 @@ static func build(root: Node3D, eye: Vector3, fwd: Vector3, right: Vector3, lane
 			yews.append([p, rng.randf_range(2.15, 2.8), rng.randi() % 2])
 
 	for i in int(FLANK[key]):
-		var t: = lerpf(8.0, PUSH_MAX - 2.0, float(i) / maxf(float(FLANK[key]) - 1.0, 1.0))
+		var t: = lerpf(24.0, PUSH_MAX - 2.0, float(i) / maxf(float(FLANK[key]) - 1.0, 1.0))
 		var lat: = (rng.randf_range(13.0, 17.0)) * (1.0 if i % 2 == 0 else -1.0)
 		var p: = e + pd * t + pd.cross(Vector3.UP).normalized() * lat
 		var ys: = rng.randf_range(1.8, 2.3)

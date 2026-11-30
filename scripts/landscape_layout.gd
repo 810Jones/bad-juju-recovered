@@ -1,4 +1,5 @@
 extends RefCounted
+# Short landscape menus stay on screen. A top-anchored panel is left to PortraitFit.
 
 
 
@@ -75,6 +76,8 @@ static func _clamp_if_current(ui: Node, panel: Control, sz: Vector2) -> void :
 
 static func _clamp_menu(panel: Control, sz: Vector2) -> void :
 	if not is_instance_valid(panel) or not is_short(sz):
+		return
+	if panel.anchor_top < 0.4:
 		return
 	if not panel.has_meta("lp2_off"):
 		panel.set_meta("lp2_off", Vector2(panel.offset_top, panel.offset_bottom))

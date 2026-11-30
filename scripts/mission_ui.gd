@@ -1,5 +1,6 @@
 class_name MissionUI
 extends Control
+# Radio job list. fit_safe shrinks the card on short landscape screens.
 
 
 
@@ -11,6 +12,22 @@ var ui: GameUI
 var panel: PanelContainer
 var list: VBoxContainer
 var tracker: Label
+
+
+func fit_safe(sz: Vector2, safe: Rect2) -> void:
+	var w: = minf(PortraitFit.story_width(sz), maxf(220.0, sz.x - safe.position.x - (sz.x - safe.end.x) - 32.0))
+	if panel:
+		panel.custom_minimum_size.x = w
+	if tracker:
+		tracker.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tracker.offset_left = -w * 0.42
+		tracker.offset_right = w * 0.42
+		tracker.add_theme_font_size_override("font_size", mini(PortraitFit.story_px(sz), 22))
+		tracker.offset_top = maxf(72.0, safe.position.y + 64.0)
+	if list:
+		for card in list.get_children():
+			for lab in card.find_children("*", "Label", true, false):
+				(lab as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 
 func setup(game_ui: GameUI) -> void :

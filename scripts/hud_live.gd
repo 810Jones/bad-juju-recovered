@@ -10,7 +10,7 @@ const TOWN_BANNER: = "Town fund reached. $1,000,000 is in. The streets are still
 const REFUEL_HINT: = "Refuel the machine — the tank will not last the night"
 
 
-static func objectives(run: Dictionary, tracker: = "") -> Array:
+static func objectives(run: Dictionary, tracker: = "", sites_ready: = false) -> Array:
 	var items: Array = []
 	if typeof(run) != TYPE_DICTIONARY or run.is_empty():
 		return items
@@ -25,7 +25,10 @@ static func objectives(run: Dictionary, tracker: = "") -> Array:
 			"progress": tracker, 
 			"done": false, 
 		})
-	if Expansions.is_unlocked(EnvMissions.SITE_UNLOCK_REGION):
+	# Village/hospital/factory key hunts stay off the panel until the village is
+	# actually unlocked and built. Day 2 used to flag the region while the player
+	# was still sealed in the forest, so "Mercy General" / "Halvorsen" showed ungiven.
+	if sites_ready and Expansions.is_unlocked(EnvMissions.SITE_UNLOCK_REGION):
 		for site in EnvLayout.KEYS:
 			if EnvMissions.has_key(run, site):
 				continue
@@ -140,7 +143,9 @@ static func sync(game: Node) -> void :
 	elif mission_ui and mission_ui.get("tracker"):
 		tracker = str(mission_ui.tracker.text) if mission_ui.tracker else ""
 	if audio and audio.objective_panel and audio.objective_panel.has_method("set_objectives"):
-		var items: = objectives(run, tracker)
+		var village: Node = game.get("world")
+		var sites_ready: = village != null and not bool(village.get("forest_only")) and village.get_node_or_null("VillageGrounds") != null
+		var items: = objectives(run, tracker, sites_ready)
 		if not contains_mock(items):
 			audio.objective_panel.set_heading("Objectives")
 			audio.objective_panel.set_objectives(items)

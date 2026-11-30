@@ -169,7 +169,7 @@ static func menu_layout(eye: Vector3, fwd: Vector3, right: Vector3, lane_end: Ve
 	var tries: = 0
 	while out.trees.size() < int(MENU_TREES[key]) and tries < 3000:
 		tries += 1
-		var d: = rng.randf_range(5.0, 55.0)
+		var d: = rng.randf_range(20.0, 55.0)
 		var side: = rng.randf_range(-1.0, 1.0)
 		var p: = eye + fwd * d + right * side * (4.0 + d * 0.9)
 		if not _menu_ok(p, side, d, a2, b2, camp, 5.0):
@@ -189,7 +189,7 @@ static func menu_layout(eye: Vector3, fwd: Vector3, right: Vector3, lane_end: Ve
 		tries = 0
 		while (out[kind] as Array).size() < want and tries < want * 20:
 			tries += 1
-			var d: = rng.randf_range(2.5, 40.0)
+			var d: = rng.randf_range(16.0, 40.0)
 			var side: = rng.randf_range(-1.0, 1.0)
 			var p: = eye + fwd * d + right * side * (3.0 + d * 0.9)
 			if not _menu_ok(p, side, d, a2, b2, camp, 1.6):

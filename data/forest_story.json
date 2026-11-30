@@ -1,0 +1,15 @@
+{
+  "jones_name": "Agent Jones",
+  "intro": "Easy. I dragged you to the fire. The air out there will put you down.",
+  "choices": [],
+  "generator": "Start the generator",
+  "generator_prompt": "Repair the generator",
+  "generator_done": "The generator is running.",
+  "parts": "Radio parts",
+  "part_prompt": "Pick up radio part",
+  "repair_prompt": "Hold to repair the tower",
+  "repairing": "Repairing the tower",
+  "pilot": "Pilot Jones Radio. If anyone is hearing this... there is another place. Follow the...",
+  "static": "...",
+  "signal": "Follow the signal"
+}

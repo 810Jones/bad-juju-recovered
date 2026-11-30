@@ -1,5 +1,6 @@
 class_name Platform
 extends RefCounted
+# Shared camera and input limits. Pitch stays clamped; phones start closer in.
 
 
 
@@ -24,8 +25,8 @@ const CAM_DIST_DEFAULT: = 4.4
 const CAM_HEIGHT_MIN: = 1.6
 const CAM_HEIGHT_MAX: = 7.0
 const CAM_HEIGHT_DEFAULT: = 3.4
-const PITCH_MIN: = -0.6
-const PITCH_MAX: = 0.7
+const PITCH_MIN: = -0.45
+const PITCH_MAX: = 0.5
 
 const LOOK_PIXEL_SCALE: = 0.01
 
@@ -137,5 +138,8 @@ static func orbit_offset(base: Vector3, yaw: float, pitch: float) -> Vector3:
 
 static func cam_offset_for(settings: Dictionary) -> Vector3:
 	var s: = merge_look_settings(settings)
-	var back: = Vector2(-1.2, 6.4).normalized() * float(s.cam_distance)
+	var dist: = float(s.cam_distance)
+	if wants_touch(settings) and is_equal_approx(dist, CAM_DIST_DEFAULT):
+		dist = 3.2
+	var back: = Vector2(-1.2, 6.4).normalized() * dist
 	return Vector3(back.x, float(s.cam_height), back.y)

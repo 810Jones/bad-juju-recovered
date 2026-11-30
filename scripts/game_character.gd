@@ -40,6 +40,11 @@ const ACTS: = {"eat": ["eat", "upper"], "drink": ["drink", "upper"], "med": ["us
 
 func setup(p_height_mult: = 1.0) -> void :
 	height_mult = p_height_mult
+	# Agent Jones uses his own Mixamo mesh. The player stays on Ch01 / Ch02.
+	if has_meta("agent_jones"):
+		_build("agent_jones")
+		play("idle")
+		return
 	apply_look(Wardrobe.default_look())
 	play("idle")
 
@@ -122,14 +127,35 @@ func use_old_man_gait() -> void :
 
 
 func set_talk(mode: String) -> void :
-	_talk_role = ""
-	if anim_ctl and mode in ["talk", "yell", "give"] and anim_ctl.is_real(mode):
+	# Called every frame while a line is up. Keep the gesture that was already picked.
+	if mode == "talk":
+		if _talk_role.begins_with("gesture_") or _talk_role == "talk":
+			return
+		var pool: Array[String] = []
+		if anim_ctl:
+			for g in ["gesture_nod", "gesture_ack", "gesture_think", "gesture_shake", "talk"]:
+				if anim_ctl.is_real(g):
+					pool.append(g)
+		if pool.is_empty():
+			pose.talk_mode = mode
+			return
+		_talk_role = pool[randi() % pool.size()]
+		pose.talk_mode = ""
+		anim_ctl.set_hold(_talk_role, 1.0)
+		return
+	if mode in ["yell", "give"] and anim_ctl and anim_ctl.is_real(mode):
+		if _talk_role == mode:
+			return
 		_talk_role = mode
 		pose.talk_mode = ""
-	else:
-		pose.talk_mode = mode
-	if anim_ctl:
 		anim_ctl.set_hold(_talk_role, 1.0)
+		return
+	if _talk_role == "" and pose.talk_mode == mode:
+		return
+	_talk_role = ""
+	pose.talk_mode = mode
+	if anim_ctl:
+		anim_ctl.set_hold("", 0.0)
 
 
 
@@ -285,6 +311,20 @@ func _drive_hold(busy: bool) -> void :
 		role = "carry"
 	elif not busy and _held_kind == "melee" and _held_id.contains("bat") and anim_ctl.speed < 0.5 and anim_ctl.is_real("bat_idle"):
 		role = "bat_idle"
+	elif not busy and _held_kind == "gun" and str(_held_id) == "pistol":
+		var v: Vector2 = anim_ctl.local_dir
+		if anim_ctl.speed > 2.0 and anim_ctl.is_real("pistol_run"):
+			role = "pistol_run"
+		elif v.y < -0.25 and anim_ctl.is_real("pistol_back"):
+			role = "pistol_back"
+		elif v.x < -0.25 and anim_ctl.is_real("pistol_strafe"):
+			role = "pistol_strafe"
+		elif v.x > 0.25 and anim_ctl.is_real("pistol_strafe_r"):
+			role = "pistol_strafe_r"
+		elif anim_ctl.speed > 0.3 and anim_ctl.is_real("aim_pistol_move"):
+			role = "aim_pistol_move"
+		elif anim_ctl.is_real("aim_pistol"):
+			role = "aim_pistol"
 	elif not busy and _held_kind == "gun" and pose.mode == "bone" and pose.aiming:
 		var r: = AnimRoles.gun_role("aim", _held_id)
 		if r != "" and anim_ctl.is_real(r):
@@ -426,11 +466,38 @@ func revive() -> void :
 	play("idle")
 
 
+func _tint_surfaces(tint: Color) -> void:
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		# Shirt only. Skin, pants, and shoes keep the authored Mixamo textures.
+		if not String(mi.name).to_lower().contains("shirt") or mi.mesh == null:
+			continue
+		for s in mi.mesh.get_surface_count():
+			var mat: Material = mi.get_active_material(s)
+			if mat is BaseMaterial3D:
+				var tinted: BaseMaterial3D = (mat as BaseMaterial3D).duplicate()
+				tinted.albedo_color = tint
+				mi.set_surface_override_material(s, tinted)
+
+
 func apply_look(look: Variant) -> void :
+	if body_key == "agent_jones":
+		return
 	var l: = Wardrobe.normalize(look)
 	if Wardrobe.model_key(l) != body_key:
 		_build(Wardrobe.model_key(l))
 	var worn: = Wardrobe.parts(l)
+	var modular: = false
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		if String(mi.name) in worn:
+			modular = true
+			break
+	if not modular:
+		# Mixamo meshes are one skinned body, so the old wardrobe parts do not apply.
+		# shirt_tint (a Color) is the cheap way to tell Agent Jones apart from the player.
+		var tint: Variant = l.get("shirt_tint", null)
+		if tint is Color:
+			_tint_surfaces(tint)
+		return
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
 		mi.visible = String(mi.name) in worn
 		if mi.visible:
