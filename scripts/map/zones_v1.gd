@@ -266,14 +266,16 @@ static func reshape_forest(pts: Array[Vector3], region: Rect2, ok: Callable) -> 
 	var z_end: float = BORDERS[1] + BLEND[1] * 2.0
 	while z < z_end:
 		var x: = inner.position.x + DENSE_STEP / 2
-		while x < LANE.end.x:
+		while x < inner.end.x:
 			var px: = x + rng.randf_range( - DENSE_STEP * 0.4, DENSE_STEP * 0.4)
 			var pz: = z + rng.randf_range( - DENSE_STEP * 0.4, DENSE_STEP * 0.4)
 			var s: = rng.randf_range(0.85, 1.4)
 			var roll: = rng.randf()
 			x += DENSE_STEP
 			var w: = weights(Vector3(px, 0, pz))
-			var fill: float = DENSE_FILL * (w.deep_forest + 0.5 * w.overgrown) * influence(Vector3(px, 0, pz))
+			# Fill the whole forest rect, including the old town-overlap on the east.
+			# influence() stays as it is (night gas uses it) and is not applied here.
+			var fill: float = DENSE_FILL * (w.deep_forest + 0.5 * w.overgrown)
 			if roll >= fill or not inner.has_point(Vector2(px, pz)):
 				continue
 			if Vector2(px, pz).distance_to(OMJ_CAMP) < MENU_CLEAR or near_slot(px, pz):
