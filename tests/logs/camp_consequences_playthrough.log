@@ -1,0 +1,71 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+phone_scale: content_scale_size (64, 64)
+=== Bad Juju Camp Consequences Headless Playthrough Check ===
+forest_story: release_to_play 246 ms
+PASS [who_thanked      ] key=who_thanked    coins=25 crate=true  repair_ticks=58 | signal='Follow the amber signal (Trusted)'
+     Beat1(talk): Agent Jones: Old Man told me you asked who he was, then still thanked him. Good instincts. Take twenty-five from camp stash and get that generator humming.
+     Beat2(gen):  Agent Jones: Generator's purring. Since you asked who we are—call me Agent Jones. I lit the amber relay for you; grab the five radio parts.
+     Beat3(cut):  Pilot Jones Radio—copying Agent Jones's trusted hand. Ridge safehouse is open. Follow the amber signal!
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+forest_story: release_to_play 228 ms
+PASS [who_doubted      ] key=who_doubted    coins= 0 crate=false repair_ticks=73 | signal='Follow the cold signal (Guarded)'
+     Beat1(talk): Agent Jones: Asked Old Man's name and still called him a liar. Keep your distance, then—no camp handout. Start the generator yourself.
+     Beat2(gen):  Agent Jones: Generator's up—barely. You wanted names, so remember mine: Agent Jones. Find the five radio parts on your own.
+     Beat3(cut):  Pilot Jones Radio—whoever's on that tower, you're unverified. Approach the ridge slow.
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+forest_story: release_to_play 228 ms
+PASS [where_thanked    ] key=where_thanked  coins=25 crate=true  repair_ticks=58 | signal='Follow the ridge beacon (Trusted)'
+     Beat1(talk): Agent Jones: Old Man said you wanted your bearings and thanked him for the shelter. Smart head. Take twenty-five from camp and kick the generator on.
+     Beat2(gen):  Agent Jones: Power's clean. You asked where you are—Blackwood Quarantine Ridge. I boosted the camp lamp so the five radio parts are easier to spot.
+     Beat3(cut):  Pilot Jones Radio—Blackwood Ridge relay is loud and clear. Head east for the safe crossing!
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+forest_story: release_to_play 220 ms
+PASS [where_doubted    ] key=where_doubted  coins= 0 crate=false repair_ticks=73 | signal='Follow the static pulse (Guarded)'
+     Beat1(talk): Agent Jones: Demanded to know where we hauled you, then said you trust nobody. Fine—figure the woods out yourself. Generator's by the fence.
+     Beat2(gen):  Agent Jones: Generator's sputtering, but it'll hold. You wanted to know where you are? Dead-zone woods, and nobody's walking you to those five parts.
+     Beat3(cut):  Pilot Jones Radio—static on the Blackwood line. No vouch from camp. Follow the pulse at your own risk.
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+forest_story: release_to_play 221 ms
+PASS [silent_thanked   ] key=silent_thanked coins=25 crate=true  repair_ticks=58 | signal='Follow the gold signal (Trusted)'
+     Beat1(talk): Agent Jones: Didn't waste a word on Old Man—just said thanks when it counted. I respect quiet nerve. Take twenty-five from camp and fire up that generator.
+     Beat2(gen):  Agent Jones: Clean start. Still not talking much, huh? Save your breath for the five radio parts—I prepped the tower tools for you.
+     Beat3(cut):  Pilot Jones Radio—quiet one on the tower, camp vouches for you. Follow the gold signal out.
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+forest_story: release_to_play 220 ms
+PASS [silent_doubted   ] key=silent_doubted coins= 0 crate=false repair_ticks=73 | signal='Trace the lone signal (Guarded)'
+     Beat1(talk): Agent Jones: Stared Old Man down in silence, then told him you don't trust a soul. Suits me. No camp supplies—get that generator running.
+     Beat2(gen):  Agent Jones: Generator's coughing, same as your attitude. Keep quiet if you want, just haul back all five radio parts.
+     Beat3(cut):  Pilot Jones Radio—dead-air operator, zero trust from camp. Trace the signal alone.
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+forest_story: release_to_play 221 ms
+PASS [missing_both_keys] key=default        coins= 0 crate=false repair_ticks=73 | signal='Follow the signal'
+     Beat1(talk): Agent Jones: Easy. I dragged you to the fire. The air out there will put you down. Get that generator started.
+     Beat2(gen):  Agent Jones: The generator is running. Track down the five radio parts.
+     Beat3(cut):  Pilot Jones Radio. If anyone is hearing this... there is another place. Follow the...
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+forest_story: release_to_play 220 ms
+PASS [missing_first_ask] key=default        coins= 0 crate=false repair_ticks=73 | signal='Follow the signal'
+     Beat1(talk): Agent Jones: Easy. I dragged you to the fire. The air out there will put you down. Get that generator started.
+     Beat2(gen):  Agent Jones: The generator is running. Track down the five radio parts.
+     Beat3(cut):  Pilot Jones Radio. If anyone is hearing this... there is another place. Follow the...
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+forest_story: release_to_play 220 ms
+PASS [missing_trust    ] key=default        coins= 0 crate=false repair_ticks=73 | signal='Follow the signal'
+     Beat1(talk): Agent Jones: Easy. I dragged you to the fire. The air out there will put you down. Get that generator started.
+     Beat2(gen):  Agent Jones: The generator is running. Track down the five radio parts.
+     Beat3(cut):  Pilot Jones Radio. If anyone is hearing this... there is another place. Follow the...
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+=== SUMMARY ===
+Cases run: 9 | Unique talk: 6/6 | Unique gen: 6/6 | Unique pilot: 6/6 | Unique signal: 6/6
+Repair ticks (0.25s step): who_thanked=58 vs who_doubted=73
+CAMP_CONSEQUENCES_PLAYTHROUGH PASS (9/9 cases)

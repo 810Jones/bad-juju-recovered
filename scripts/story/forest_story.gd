@@ -15,6 +15,8 @@ const PARTS: Array[Vector3] = [
 	Vector3(-300, 0, -96), Vector3(-332, 0, -48), Vector3(-276, 0, -28),
 	Vector3(-352, 0, -110), Vector3(-220, 0, -58),
 ]
+const VALID_FIRST_ASK: = ["who", "where", "silent"]
+const VALID_TRUST: = ["thanked", "doubted"]
 
 
 var game: Node
@@ -28,6 +30,8 @@ var bar_wrap: Control
 var bar: ProgressBar
 var bar_label: Label
 var lights: Array[OmniLight3D] = []
+var camp_lamp: OmniLight3D
+var camp_supply_crate: MeshInstance3D
 var part_nodes: Array[Node3D] = []
 var _hp: = -1.0
 var _hold: = false
@@ -55,20 +59,48 @@ static func begin_after_opening(game: Node) -> void:
 	node._begin_after_opening()
 
 
+static func camp_profile(run: Dictionary, lines_dict: Dictionary = {}) -> Dictionary:
+	var src: Dictionary = lines_dict if not lines_dict.is_empty() else _read_lines()
+	var raw_ask: = StoryState.get_flag(run, "omj_first_ask") if run != null else ""
+	var raw_trust: = StoryState.get_flag(run, "omj_trust") if run != null else ""
+	var ask: = raw_ask if VALID_FIRST_ASK.has(raw_ask) else ""
+	var trust: = raw_trust if VALID_TRUST.has(raw_trust) else ""
+	var key: = "%s_%s" % [ask, trust] if (ask != "" and trust != "") else "default"
+	var table: Variant = src.get("camp_consequences", {})
+	var entry: Dictionary = {}
+	if typeof(table) == TYPE_DICTIONARY:
+		var found: Variant = table.get(key, table.get("default", {}))
+		if typeof(found) == TYPE_DICTIONARY:
+			entry = found
+	return {
+		"key": key,
+		"first_ask": ask,
+		"trust": trust,
+		"talk": str(entry.get("talk", src.get("intro", "Easy. I dragged you to the fire."))),
+		"generator_done": str(entry.get("generator_done", src.get("generator_done", "The generator is running."))),
+		"pilot": str(entry.get("pilot", src.get("pilot", "Pilot Jones Radio..."))),
+		"signal": str(entry.get("signal", src.get("signal", "Follow the signal"))),
+		"coins_bonus": int(entry.get("coins_bonus", 0)),
+		"repair_mult": clampf(float(entry.get("repair_mult", 1.0)), 0.5, 2.5),
+		"beacon_color": Color.from_string(str(entry.get("beacon_color", "#ffd280")), Color(1.0, 0.82, 0.5)),
+		"camp_energy": clampf(float(entry.get("camp_energy", 1.5)), 0.2, 4.0),
+	}
+
+
 static func objective(game: Node) -> String:
 	if game == null or game.get("run") == null or game.run.is_empty():
 		return ""
 	var st: Dictionary = ensure(game.run)
-	var lines: = _read_lines()
+	var src: = _read_lines()
 	match str(st.step):
 		"generator":
-			return str(lines.get("generator", "Start the generator"))
+			return str(src.get("generator", "Start the generator"))
 		"radio":
-			return "%s %d/5" % [str(lines.get("parts", "Radio parts")), int(st.parts)]
+			return "%s %d/5" % [str(src.get("parts", "Radio parts")), int(st.parts)]
 		"repair":
-			return str(lines.get("repair_prompt", "Hold to repair the tower"))
+			return str(src.get("repair_prompt", "Hold to repair the tower"))
 		"signal":
-			return str(lines.get("signal", "Follow the signal"))
+			return str(camp_profile(game.run, src).get("signal", src.get("signal", "Follow the signal")))
 		_:
 			return ""
 
@@ -97,6 +129,8 @@ static func ensure(run: Dictionary) -> Dictionary:
 	st["pistol"] = bool(st.get("pistol", false))
 	st["fists"] = bool(st.get("fists", false))
 	st["parts"] = clampi(int(st.get("parts", 0)), 0, 5)
+	st["consequence_key"] = str(st.get("consequence_key", ""))
+	st["camp_bonus_granted"] = bool(st.get("camp_bonus_granted", false))
 	var got: Array = []
 	var prev: Variant = st.get("got", [])
 	for i in 5:
@@ -111,8 +145,8 @@ static func ensure(run: Dictionary) -> Dictionary:
 
 
 static func self_check() -> bool:
-	var lines: = _read_lines()
-	if lines.is_empty() or not lines.has("choices") or lines.has("wake"):
+	var src: = _read_lines()
+	if src.is_empty() or not src.has("choices") or src.has("wake") or not src.has("camp_consequences"):
 		return false
 	var run: = {"day": 1}
 	var st: = ensure(run)
@@ -120,18 +154,42 @@ static func self_check() -> bool:
 		return false
 	st.step = "radio"
 	st.parts = 5
-	if objective_from(st, lines) != "Radio parts 5/5":
+	if objective_from(st, src) != "Radio parts 5/5":
 		return false
 	var old: = {"day": 3, "look_chosen": true}
 	if str(ensure(old).step) != "done":
 		return false
+	# Verify all 6 combinations diverge across talk, generator_done, pilot, and signal.
+	var talks: = {}
+	var gens: = {}
+	var pilots: = {}
+	var signals: = {}
+	for ask in VALID_FIRST_ASK:
+		for trust in VALID_TRUST:
+			var r: = {"day": 1}
+			StoryState.set_flag(r, "omj_first_ask", ask)
+			StoryState.set_flag(r, "omj_trust", trust)
+			var p: = camp_profile(r, src)
+			if str(p.key) != "%s_%s" % [ask, trust]:
+				return false
+			talks[str(p.talk)] = true
+			gens[str(p.generator_done)] = true
+			pilots[str(p.pilot)] = true
+			signals[str(p.signal)] = true
+	if talks.size() != 6 or gens.size() != 6 or pilots.size() != 6 or signals.size() != 6:
+		return false
+	# Verify saves missing keys load with safe defaults and no errors.
+	for missing in [{}, {"story": {}}, {"story": {"flags": {"omj_first_ask": "who"}}}, {"story": {"flags": {"omj_trust": "thanked"}}}]:
+		var mp: = camp_profile(missing, src)
+		if str(mp.key) != "default" or str(mp.talk) == "" or str(mp.generator_done) == "" or str(mp.pilot) == "":
+			return false
 	return true
 
 
-static func objective_from(st: Dictionary, lines: Dictionary) -> String:
+static func objective_from(st: Dictionary, lines_dict: Dictionary) -> String:
 	if str(st.step) != "radio":
 		return ""
-	return "%s %d/5" % [str(lines.get("parts", "Radio parts")), int(st.parts)]
+	return "%s %d/5" % [str(lines_dict.get("parts", "Radio parts")), int(st.parts)]
 
 
 static func _read_lines() -> Dictionary:
@@ -150,6 +208,7 @@ func _ready() -> void:
 	_build_ui()
 	_place_world()
 	_spawn_jones()
+	_apply_camp_consequence(false)
 	if jones:
 		jones.visible = false
 	var char_shot: = OS.get_environment("BJ_CHAR_SHOT")
@@ -182,6 +241,7 @@ func _process(delta: float) -> void:
 func _begin_after_opening() -> void:
 	if jones:
 		jones.visible = true
+	_apply_camp_consequence(false)
 	var step: = str(ensure(game.run).step)
 	if step == "pending":
 		_set_step("talk")
@@ -190,10 +250,39 @@ func _begin_after_opening() -> void:
 		_show_step(step)
 
 
+func _apply_camp_consequence(grant_bonus: bool) -> Dictionary:
+	var profile: = camp_profile(game.run, lines)
+	var st: Dictionary = ensure(game.run)
+	st["consequence_key"] = str(profile.key)
+	var trusted: = str(profile.key) != "default" and str(profile.trust) == "thanked"
+	var doubted: = str(profile.key) != "default" and str(profile.trust) == "doubted"
+	if camp_supply_crate and is_instance_valid(camp_supply_crate):
+		camp_supply_crate.visible = trusted
+	if jones and is_instance_valid(jones):
+		jones.position = CAMP + (Vector3(5.8, 0, -0.8) if doubted else Vector3(4.6, 0, 0.2))
+		jones.rotation.y = atan2(-2.9, 0.3)
+	if camp_lamp and is_instance_valid(camp_lamp):
+		camp_lamp.light_color = profile.beacon_color
+		camp_lamp.light_energy = float(profile.camp_energy)
+	for i in lights.size():
+		if is_instance_valid(lights[i]):
+			lights[i].light_color = profile.beacon_color if i == 0 else (profile.beacon_color.lerp(Color.WHITE, 0.35))
+	if grant_bonus and int(profile.coins_bonus) > 0 and not bool(st.get("camp_bonus_granted", false)):
+		game.run["coins"] = int(game.run.get("coins", 0)) + int(profile.coins_bonus)
+		var prof: Variant = game.get("profile")
+		if prof != null and "coins" in prof:
+			prof.coins = int(prof.coins) + int(profile.coins_bonus)
+		st["camp_bonus_granted"] = true
+		if game.has_method("_update_hud"):
+			game._update_hud()
+	return profile
+
+
 func _open_talk() -> void:
+	var profile: = _apply_camp_consequence(true)
 	_look_at_camp()
 	game.set_meta("forest_lock", true)
-	_jones_say("%s: %s" % [str(lines.get("jones_name", "Agent Jones")), str(lines.get("intro", ""))])
+	_jones_say("%s: %s" % [str(lines.get("jones_name", "Agent Jones")), str(profile.talk)])
 	_clear_choices()
 	choice_box.visible = false
 	# No pistol/fists choice. After the intro line, fade to the play camera.
@@ -243,6 +332,7 @@ func _release_to_play() -> void:
 
 
 func _show_step(step: String) -> void:
+	_apply_camp_consequence(false)
 	match step:
 		"talk":
 			_open_talk()
@@ -278,14 +368,18 @@ func _interact() -> bool:
 	var st: Dictionary = ensure(game.run)
 	var p: Vector3 = game.player.position if game.player else Vector3.ZERO
 	if str(st.step) == "generator" and p.distance_to(CAMP + Vector3(6, 0, -3)) < 3.2:
+		var profile: = _apply_camp_consequence(false)
 		_set_step("radio")
-		_jones_say(str(lines.get("generator_done", "")))
+		if camp_lamp and is_instance_valid(camp_lamp):
+			camp_lamp.light_energy = float(profile.camp_energy) + 1.1
+		_jones_say("%s: %s" % [str(lines.get("jones_name", "Agent Jones")), str(profile.generator_done)])
 		choice_box.visible = false
 		var tw: = create_tween()
-		tw.tween_interval(1.3)
+		tw.tween_interval(2.0)
 		tw.tween_callback(func():
-			card.visible = false
-			_jones_quiet()
+			if str(ensure(game.run).step) == "radio":
+				card.visible = false
+				_jones_quiet()
 		)
 		_save()
 		return true
@@ -328,7 +422,8 @@ func _tick_repair(delta: float) -> void:
 	_hp = hp
 	var st: Dictionary = ensure(game.run)
 	if holding:
-		var rate: = (1.0 + 0.85 * float(_helpers())) / SOLO_REPAIR
+		var mult: = float(camp_profile(game.run, lines).get("repair_mult", 1.0))
+		var rate: = ((1.0 + 0.85 * float(_helpers())) * mult) / SOLO_REPAIR
 		st.repair = minf(1.0, float(st.repair) + delta * rate)
 	bar_wrap.visible = holding or float(st.repair) > 0.01
 	bar.value = float(st.repair) * 100.0
@@ -360,6 +455,7 @@ func _helpers() -> int:
 
 
 func _start_cutscene() -> void:
+	var profile: = _apply_camp_consequence(false)
 	_cut_t = 0.0
 	_set_step("cutscene")
 	game.set_meta("forest_lock", true)
@@ -367,7 +463,7 @@ func _start_cutscene() -> void:
 	game.set_meta("forest_cam", [eye, TOWER + Vector3(0, 5, 0)])
 	for lamp in lights:
 		lamp.light_energy = 0.2
-	_jones_say(str(lines.get("pilot", "")))
+	_jones_say(str(profile.pilot))
 	choice_box.visible = false
 
 
@@ -432,6 +528,7 @@ func _char_shot(which: String) -> void:
 
 func _present_frame(frame: String) -> void:
 	fade.visible = false
+	var profile: = _apply_camp_consequence(false)
 	match frame:
 		"talk":
 			_set_step("talk")
@@ -461,7 +558,7 @@ func _present_frame(frame: String) -> void:
 			game.set_meta("forest_lock", true)
 			for lamp in lights:
 				lamp.light_energy = 2.2
-			line_label.text = str(lines.get("pilot", ""))
+			line_label.text = str(profile.pilot)
 			card.visible = true
 	if str(game.get("shot_path")) != "":
 		get_tree().create_timer(0.8).timeout.connect(func():
@@ -475,6 +572,15 @@ func _place_world() -> void:
 	root.name = "ForestStoryProps"
 	game.add_child(root)
 	_mesh(root, "factory/machine", "StoryGenerator", CAMP + Vector3(6.2, 0, -3.4), 0.4, 1.3)
+	camp_supply_crate = _mesh(root, "survival/box-large", "CampSupplyCrate", CAMP + Vector3(3.7, 0, 1.1), 0.35, 1.05)
+	camp_supply_crate.visible = false
+	camp_lamp = OmniLight3D.new()
+	camp_lamp.name = "CampConsequenceLamp"
+	camp_lamp.light_color = Color(1.0, 0.82, 0.5)
+	camp_lamp.omni_range = 12.0
+	camp_lamp.light_energy = 1.5
+	camp_lamp.position = CAMP + Vector3(5.6, 2.2, -2.4)
+	root.add_child(camp_lamp)
 	for i in PARTS.size():
 		var radio: = _mesh(root, "furniture/radio", "RadioPart%d" % i, PARTS[i] + Vector3(0, 0.35, 0), 0.2, 1.1)
 		part_nodes.append(radio)

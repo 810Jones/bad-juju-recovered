@@ -144,3 +144,19 @@ Rules from Brandon:
 - Don't waste usage.
 - Keep the web pck under 150 MB.
 - Never touch live without his yes.
+
+## Camp consequences (`feat/camp-consequences-micro`, Jan 1, 2027)
+Branched off `origin/forge/load-time` (`2b6b727`; `atlas/rebuild-1` is not on origin).
+
+- **Data & runtime:** `data/forest_story.json` (`camp_consequences`) and `scripts/story/forest_story.gd` (`ForestStory.camp_profile`, `_apply_camp_consequence`) now read saved `StoryState` flags `omj_first_ask` (`who` / `where` / `silent`) and `omj_trust` (`thanked` / `doubted`) and visibly diverge across **3 forest story beats**:
+  1. **Beat 1 (Agent Jones camp talk):** 6 unique dialogue lines, `+25` camp stash coins (credited to `profile.coins` and `run.coins`, idempotent) + visible `CampSupplyCrate` (`survival/box-large`) on `thanked`, guarded stance (+1.4 m back) and no stash on `doubted`, and distinct camp lamp tint/energy per combo.
+  2. **Beat 2 (Generator start):** 6 unique Agent Jones generator reactions and boosted combo-tinted camp lamp; `thanked` combos also apply `1.25x` tower repair speed.
+  3. **Beat 3 (Radio tower cutscene & signal objective):** 6 unique Pilot Jones Radio broadcasts, combo-tinted tower beacon lights, and 6 unique `signal` objectives.
+- **Missing-key safety:** Saves missing `story`, `flags`, `omj_first_ask`, or `omj_trust` resolve safely to `default` with zero errors.
+- **Automated headless playthrough test:**
+  ```
+  /workspace/bj-tools/Godot_v4.7.2-stable_linux.x86_64 --headless --path . -s res://tests/camp_consequences_playthrough.gd
+  ```
+  Drives all 6 choice combinations through `StoryDialogue` (`camp_arrival`) + `ForestStory` start-to-finish plus 3 missing-key save cases, with a 10 s soft-lock watchdog. Latest run: **9/9 PASS** (`tests/logs/camp_consequences_playthrough.log`).
+- **Multi-angle proof screenshots:** `tests/proof/` (12 PNGs across Beats 1, 2, and 3, captured via `tools/camp_consequences_shots.gd` and `tools/camp_consequences_beat3_shots.gd`).
+- **Staged web export (not deployed):** `/workspace/bj-deploy/demo-nsg-bad-juju-20270101/` (built with `web_lite_textures.py apply --all`, then restored). `index.pck` is **117.69 MB** (`123408252` bytes, sha256 `ecbd088d295f3cd0609f8ee96ca45da6551b5a4d42217eeb21e72b3743840733`).

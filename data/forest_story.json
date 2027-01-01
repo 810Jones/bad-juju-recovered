@@ -11,5 +11,77 @@
   "repairing": "Repairing the tower",
   "pilot": "Pilot Jones Radio. If anyone is hearing this... there is another place. Follow the...",
   "static": "...",
-  "signal": "Follow the signal"
+  "signal": "Follow the signal",
+  "camp_consequences": {
+    "who_thanked": {
+      "talk": "Old Man told me you asked who he was, then still thanked him. Good instincts. Take twenty-five from camp stash and get that generator humming.",
+      "generator_done": "Generator's purring. Since you asked who we are—call me Agent Jones. I lit the amber relay for you; grab the five radio parts.",
+      "pilot": "Pilot Jones Radio—copying Agent Jones's trusted hand. Ridge safehouse is open. Follow the amber signal!",
+      "signal": "Follow the amber signal (Trusted)",
+      "coins_bonus": 25,
+      "repair_mult": 1.25,
+      "beacon_color": "#ffb84d",
+      "camp_energy": 2.2
+    },
+    "who_doubted": {
+      "talk": "Asked Old Man's name and still called him a liar. Keep your distance, then—no camp handout. Start the generator yourself.",
+      "generator_done": "Generator's up—barely. You wanted names, so remember mine: Agent Jones. Find the five radio parts on your own.",
+      "pilot": "Pilot Jones Radio—whoever's on that tower, you're unverified. Approach the ridge slow.",
+      "signal": "Follow the cold signal (Guarded)",
+      "coins_bonus": 0,
+      "repair_mult": 1,
+      "beacon_color": "#7fb8ff",
+      "camp_energy": 1
+    },
+    "where_thanked": {
+      "talk": "Old Man said you wanted your bearings and thanked him for the shelter. Smart head. Take twenty-five from camp and kick the generator on.",
+      "generator_done": "Power's clean. You asked where you are—Blackwood Quarantine Ridge. I boosted the camp lamp so the five radio parts are easier to spot.",
+      "pilot": "Pilot Jones Radio—Blackwood Ridge relay is loud and clear. Head east for the safe crossing!",
+      "signal": "Follow the ridge beacon (Trusted)",
+      "coins_bonus": 25,
+      "repair_mult": 1.25,
+      "beacon_color": "#a8e66b",
+      "camp_energy": 2.2
+    },
+    "where_doubted": {
+      "talk": "Demanded to know where we hauled you, then said you trust nobody. Fine—figure the woods out yourself. Generator's by the fence.",
+      "generator_done": "Generator's sputtering, but it'll hold. You wanted to know where you are? Dead-zone woods, and nobody's walking you to those five parts.",
+      "pilot": "Pilot Jones Radio—static on the Blackwood line. No vouch from camp. Follow the pulse at your own risk.",
+      "signal": "Follow the static pulse (Guarded)",
+      "coins_bonus": 0,
+      "repair_mult": 1,
+      "beacon_color": "#88d4e8",
+      "camp_energy": 1
+    },
+    "silent_thanked": {
+      "talk": "Didn't waste a word on Old Man—just said thanks when it counted. I respect quiet nerve. Take twenty-five from camp and fire up that generator.",
+      "generator_done": "Clean start. Still not talking much, huh? Save your breath for the five radio parts—I prepped the tower tools for you.",
+      "pilot": "Pilot Jones Radio—quiet one on the tower, camp vouches for you. Follow the gold signal out.",
+      "signal": "Follow the gold signal (Trusted)",
+      "coins_bonus": 25,
+      "repair_mult": 1.25,
+      "beacon_color": "#ff9c6e",
+      "camp_energy": 2.2
+    },
+    "silent_doubted": {
+      "talk": "Stared Old Man down in silence, then told him you don't trust a soul. Suits me. No camp supplies—get that generator running.",
+      "generator_done": "Generator's coughing, same as your attitude. Keep quiet if you want, just haul back all five radio parts.",
+      "pilot": "Pilot Jones Radio—dead-air operator, zero trust from camp. Trace the signal alone.",
+      "signal": "Trace the lone signal (Guarded)",
+      "coins_bonus": 0,
+      "repair_mult": 1,
+      "beacon_color": "#9aa4ff",
+      "camp_energy": 1
+    },
+    "default": {
+      "talk": "Easy. I dragged you to the fire. The air out there will put you down. Get that generator started.",
+      "generator_done": "The generator is running. Track down the five radio parts.",
+      "pilot": "Pilot Jones Radio. If anyone is hearing this... there is another place. Follow the...",
+      "signal": "Follow the signal",
+      "coins_bonus": 0,
+      "repair_mult": 1,
+      "beacon_color": "#ffd280",
+      "camp_energy": 1.5
+    }
+  }
 }
